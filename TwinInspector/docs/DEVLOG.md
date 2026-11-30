@@ -501,3 +501,23 @@ Developed on macOS with Unity 6000.3.26f1 (Hongrui Wu). Version 1.6.1 (code 10).
 **iCloud.** The repository lives on an iCloud-synced Desktop. iCloud conflict copies ("… 2", "… 3") inside `Library/` broke four builds (duplicate TypeDB registrations, duplicate GameActivity and IL2CPP symbols) and blocked the Editor at start-up. The repository folder is now `MR/MixedReality.nosync` with a `MixedReality` symlink in its place; a batch compile afterwards wrote about 3,000 files into `Library` without a single conflict copy.
 
 **Tests.** Unity EditMode (batch mode) 70/70, including the new `DockTests` cases (Tap default, PressGuard, dead zone) and the CAB_G/CAB_G_HD catalog assertions; Python 12/12 including `test_crop_mesh.py`. The menu, palm and Tap changes are not yet confirmed on the headset after the last fix.
+
+## Select object, Remove/Keep, four-mask SAM, iCloud move — 2026-11-30 (in progress, not versioned)
+
+Developed on macOS with Unity 6000.3.26f1 (Hongrui Wu). Version stays 1.6.1.
+
+**Select object (03 Annotate).** One entry replaces Mark a surface and Pick object: pinch an object and MobileSAM segments it in a twin render taken from the eye towards that point; the hit triangles grow through shared vertices (welded at 3 mm, across tile seams) into the whole object, limited to SAM's outline (logit ≥ −1), a depth window and above the floor (`ObjectSelection.Grow`). A pinch that finds no object offers to mark that point. The chosen type is stored with an `object` region (LOD2 triangle references). A loop selection was built and removed after the device test: drawing in the air was imprecise and easy to trigger. Remaining limit: a reconstruction error that fuses two objects inside SAM's outline still joins them.
+
+**Continuous highlight.** Drawing the selected LOD2 triangles looked like a loose triangle mesh. The selection is now rasterised into a 3D grid (`SelectionVolume`, ≥ 2.5 cm cells, ≤ 96³, one cell of margin) and the twin shader tints its own LOD0 surface inside it, with a rim and a slow pulse; in Reality mode only the selected object is drawn. A selected stored object annotation lights up in its type colour.
+
+**Types and tools.** `Remove` and `Keep` are appended to `AnnotationType` (stored lower-case; an older app reads unknown names as Note, so the schema stays `twin-annotations/2`), with marker and UI glyphs. 03 Annotate has Clear all (confirmation; the previous file stays as `.bak`). The pointer dot is 0.9° (was 0.35°) and cyan while selecting, also in Reality mode. Reality mode hid the twin from SAM's capture, which selected a shapeless patch; the capture now shows the twin for that one render.
+
+**Four-mask SAM.** `tools/sam/export_multimask.py` re-exports the pinned MobileSAM decoder without `--return-single-mask` (same checkpoint and exporter hashes; the encoder `.sentis` is byte-identical). On the CAB Cray photo the best-scored level was one seat segment (0.98) and the whole machine scored 0.87; `SamRunner.ChooseMask` takes the largest level scored ≥ 0.8 that covers ≤ 35 % of the image. Device: one selection about 1.6 s (encoder 1.2 s), at most 4 ms per frame.
+
+**Offline twin segmentation (experimental).** `tools/segment_twin.py` (geometry: local floor, height cap, wall planes, 5 cm connectivity; 32 objects on CAB_G_HD in 2 s), `tools/twin_render.py` (numpy rasteriser with per-pixel triangle ids, 224 eye-height views) and `tools/segment_twin_sam.py` (SAM 2.1 automatic masks per view, merged by triangle IoU across views, whole before part). Not yet used by the app.
+
+**Reality-mode probes.** The camera probe now saves one frame per camera and logs lens values; the depth probe saves a depth image when a CPU image exists. Galaxy XR: cameras 0 and 2 give the world-facing colour view (1280×960 via WebCamTexture), camera 1 an avatar placeholder, Camera2 camera 3 is a 672×672 depth-output device. Lens intrinsics and poses are unavailable for the colour cameras, so colour selection needs a one-time checkerboard calibration. Environment depth: 320×320 per eye, R32 float, FOV about ±46°, near 0.05 m; no CPU image (GPU readback needed).
+
+**iCloud.** `.nosync` did not stop iCloud: it put dataless conflict copies into `Library` after the rename and a Gradle build blocked reading one. The repository now lives in `~/Developer/MixedReality`, with a symlink at its old Desktop path and `~/Developer/Mesh` pointing at the scans.
+
+**Tests.** EditMode 75/75 (new: object growth, selection volume, mask choice, Remove/Keep, Clear). Device: selection, highlight and Clear checked by the user before the last Reality and growth fixes.

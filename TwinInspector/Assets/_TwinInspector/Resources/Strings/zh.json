@@ -259,5 +259,22 @@
   "button.forgetAlignment": "清除对齐",
   "button.forget": "清除",
   "text.forgetBody": "删除这个空间已保存的对齐，并将模型移开。标注不会删除。然后可以用自动对齐重新对齐。",
-  "toast.alignmentForgotten": "对齐已清除，可以试试自动对齐。"
+  "toast.alignmentForgotten": "对齐已清除，可以试试自动对齐。",
+  "button.selectObject": "选择物体",
+  "page.select.found": "已找到物体",
+  "text.selectHint": "捏一下要选择的物体。",
+  "text.selectBusy": "正在查找物体…",
+  "text.selectNoSam": "没有 SAM 模型：只按网格选择。",
+  "text.selectChoose": "选择选中物体的标注类型：",
+  "button.redraw": "重新选择",
+  "toast.objectMarked0": "已标记 · {0}",
+  "type.glyph.remove": "[X] 移除",
+  "type.glyph.keep": "[=] 保持",
+  "type.remove": "移除",
+  "type.keep": "保持",
+  "page.select.point": "这里没有物体 · 标注这个点",
+  "button.clearAnnotations": "清空",
+  "text.clearConfirm0": "删除这个空间的 {0} 个标注？删除后不能恢复。",
+  "button.deleteAll": "清空标注",
+  "toast.annotationsCleared": "已清空标注"
 }

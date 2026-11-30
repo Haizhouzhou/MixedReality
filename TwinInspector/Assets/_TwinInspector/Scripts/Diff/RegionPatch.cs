@@ -10,7 +10,7 @@ namespace TwinInspector
         Mesh mesh;MeshRenderer rendererComponent;
         public int TriangleCount {get;private set;}
         public static int AllTriangles {get;private set;}
-        public void Build(Vector3[] vertices,int[] sourceTriangles,int[] selected,Vector3[] hull,Matrix4x4 toLocal,Material material,AnnotationType type,float alpha,int budget)
+        public void Build(Vector3[] vertices,int[] sourceTriangles,int[] selected,Vector3[] hull,Matrix4x4 toLocal,Material material,AnnotationType type,float alpha,int budget,Color? tint=null)
         {
             AllTriangles-=TriangleCount;TriangleCount=0;budget=Mathf.Min(budget,Mathf.Max(0,50000-AllTriangles));
             if(mesh)Destroy(mesh);gameObject.layer=12;
@@ -33,7 +33,7 @@ namespace TwinInspector
             }
             mesh=new Mesh{name="Inspection region patch",indexFormat=IndexFormat.UInt32};mesh.SetVertices(v);mesh.SetUVs(0,uv);mesh.SetUVs(1,other);mesh.SetTriangles(indices,0);mesh.RecalculateBounds();filter.sharedMesh=mesh;TriangleCount=indices.Count/3;
             AllTriangles+=TriangleCount;
-            var colour=AnnotationTypes.Colour(type).linear;colour.a=alpha;var block=new MaterialPropertyBlock();block.SetColor("_Color",colour);rendererComponent.SetPropertyBlock(block);
+            var colour=(tint??AnnotationTypes.Colour(type)).linear;colour.a=alpha;var block=new MaterialPropertyBlock();block.SetColor("_Color",colour);rendererComponent.SetPropertyBlock(block);
         }
         void OnDestroy(){AllTriangles-=TriangleCount;if(mesh)Destroy(mesh);}
     }

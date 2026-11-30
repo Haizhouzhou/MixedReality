@@ -259,5 +259,22 @@
   "button.forgetAlignment": "Dimentica allineam.",
   "button.forget": "Dimentica",
   "text.forgetBody": "Elimina l'allineamento salvato di questo spazio e sposta il gemello in una posizione errata casuale. Le annotazioni restano. Allinea auto può poi riallinearlo.",
-  "toast.alignmentForgotten": "Allineamento dimenticato. Prova Allinea auto."
+  "toast.alignmentForgotten": "Allineamento dimenticato. Prova Allinea auto.",
+  "button.selectObject": "Scegli oggetto",
+  "page.select.found": "Oggetto trovato",
+  "text.selectHint": "Pizzica l'oggetto da selezionare.",
+  "text.selectBusy": "Ricerca dell'oggetto…",
+  "text.selectNoSam": "Modelli SAM mancanti: selezione solo dalla mesh.",
+  "text.selectChoose": "Scegli un tipo per l'oggetto evidenziato:",
+  "button.redraw": "Ridisegna",
+  "toast.objectMarked0": "Contrassegnato · {0}",
+  "type.glyph.remove": "[X] RIMUOVI",
+  "type.glyph.keep": "[=] TIENI",
+  "type.remove": "Rimuovi",
+  "type.keep": "Tieni",
+  "page.select.point": "Nessun oggetto qui · segna questo punto",
+  "button.clearAnnotations": "Cancella tutto",
+  "text.clearConfirm0": "Eliminare le {0} annotazioni di questo spazio? Non si può annullare.",
+  "button.deleteAll": "Elimina tutto",
+  "toast.annotationsCleared": "Tutte le annotazioni eliminate"
 }

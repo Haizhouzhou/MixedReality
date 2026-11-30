@@ -51,6 +51,7 @@ namespace TwinInspector
             app.AutoAlign.Changed += AutoAlignChanged;
             app.Diff.Changed += DiffChanged;
             app.Picker.Changed += PickChanged;
+            app.Selector.Changed += SelectorChanged;
             subscribed = true;
         }
         /// <summary>Drop handlers on services that are about to be destroyed; the next Show subscribes to their replacements.</summary>
@@ -63,6 +64,7 @@ namespace TwinInspector
             if (app.AutoAlign) app.AutoAlign.Changed -= AutoAlignChanged;
             if (app.Diff) app.Diff.Changed -= DiffChanged;
             if (app.Picker) app.Picker.Changed -= PickChanged;
+            if (app.Selector) app.Selector.Changed -= SelectorChanged;
             subscribed = false; freshAnnotations.Clear(); lastDiffSignature = null;
         }
         void AnnotationChanged() { if (page == "list" || page == "picker") Render(); }
@@ -81,6 +83,7 @@ namespace TwinInspector
             if (page == "auto") Render();
         }
         void PickChanged(){if(page=="picker")Render();}
+        void SelectorChanged(){if(page=="select")Render();}
         public void Notify(string message) { if (panel) panel.Notify(message); }
         public void Show(string target)
         {
@@ -91,12 +94,13 @@ namespace TwinInspector
             if (page == "marker" && target != "marker" && app.Markers) app.Markers.Cancel();
             if (page == "auto" && target != "auto" && app.AutoAlign) app.AutoAlign.Cancel();
             if(page=="picker"&&target!="picker"&&app.Picker)app.Picker.Cancel();
+            if(page=="select"&&target!="select"&&app.Selector)app.Selector.Cancel();
             if(page=="dock"&&target!="dock")PlayerPrefs.Save();
             page = target;
             if(app.Roam) app.Roam.Move(Vector2.zero);
             if(app.Ready && (target=="align" || target=="nudge" || target=="height" || target=="marker" || target=="auto" || target=="forget") && app.Style.Mode!=ViewMode.Overlay) app.Style.SetMode(ViewMode.Overlay);
             if(app.Placer) app.Placer.Active=false;
-            if(spatialStrip) spatialStrip.Select((target=="mode"||target=="display"||target=="roam")?0:target=="align"||target=="nudge"||target=="height"||target=="marker"||target=="auto"||target=="forget"?1:target=="annotate"||target=="picker"?2:target=="list"?3:SetupPages.Contains(target)?ToolStrip.SetupIndex:-1);
+            if(spatialStrip) spatialStrip.Select((target=="mode"||target=="display"||target=="roam")?0:target=="align"||target=="nudge"||target=="height"||target=="marker"||target=="auto"||target=="forget"?1:target=="annotate"||target=="picker"||target=="select"||target=="clearConfirm"?2:target=="list"?3:SetupPages.Contains(target)?ToolStrip.SetupIndex:-1);
             if (app.Manual) app.Manual.SetActive(target == "align" || target == "nudge" || target == "height");
             if (app.Performance) app.Performance.Visible = target == "diagnostics" || target == "performance";
             if(spatialStrip) spatialStrip.Reveal();
@@ -141,6 +145,8 @@ namespace TwinInspector
                 case "list": ListPage(); break;
                 case "annotate": AnnotatePage(); break;
                 case "picker": PickerPage(); break;
+                case "select": SelectPage(); break;
+                case "clearConfirm": ClearConfirmPage(); break;
                 case "diagnostics": DiagnosticsPage(); break;
                 case "guide": GuidePage(); break;
                 case "language": LanguagePage(); break;
@@ -338,11 +344,48 @@ namespace TwinInspector
         void AnnotatePage()
         {
             panel.Header(L.Get("page.annotate.label"),L.Get("page.annotate.heading"));
-            panel.Button(L.Get("button.markSurface"),24,104,432,BeginAnnotation,true);
+            // One entry: a pinch selects the object there, or marks the point when there is none (Mark a surface, Nov 30).
+            panel.Button(L.Get("button.selectObject"),24,104,432,()=>{Show("select");app.Selector.Begin();},true);
             panel.Button(L.Get(app.Diff.Visible?"button.detectOn":"button.detectOff"),24,168,432,()=>{app.Diff.Visible=!app.Diff.Visible;Render();},app.Diff.Visible);
             panel.Text(L.Get("text.detectHint"),24,224,432,20,DesignTokens.Label);
-            panel.Button(L.Get("button.list"),24,248,208,()=>Show("list"));
-            panel.Button(L.Get("button.close"),248,248,208,()=>{panel.gameObject.SetActive(false);if(spatialStrip)spatialStrip.Select(-1);});
+            panel.Button(L.Get("button.list"),24,248,144,()=>Show("list"));
+            var clear=panel.Button(L.Get("button.clearAnnotations"),168,248,144,()=>Show("clearConfirm"));clear.interactable=app.Annotations.Items.Count>0;
+            panel.Button(L.Get("button.close"),312,248,144,()=>{panel.gameObject.SetActive(false);if(spatialStrip)spatialStrip.Select(-1);});
+        }
+        /// <summary>Clear all annotations of this space (for testing), after a confirmation.</summary>
+        void ClearConfirmPage()
+        {
+            panel.Header(L.Get("page.annotate.label"),L.Get("button.clearAnnotations"));
+            panel.Text(L.Format("text.clearConfirm0",app.Annotations.Items.Count),24,104,432,80);
+            panel.Button(L.Get("button.cancel"),24,248,208,()=>Show("annotate"));
+            panel.Button(L.Get("button.deleteAll"),248,248,208,()=>{int n=app.Annotations.Items.Count;app.Annotations.Clear();DevLog.Write("Annotations cleared: "+n);Notify(L.Get("toast.annotationsCleared"));Show("annotate");},true);
+        }
+        /// <summary>Select object: waiting for a tap or loop, finding the object, then the action for the highlighted object.</summary>
+        void SelectPage()
+        {
+            var selector=app.Selector;
+            if(selector.Current==ObjectSelector.State.Review)
+            {
+                panel.Header(L.Get("page.annotate.label"),L.Get(selector.PointOnly?"page.select.point":"page.select.found"),selector.LastSummary);
+                void TypeButton(AnnotationType type,float x,float y)
+                {
+                    var button=panel.Button(AnnotationTypes.Prefix(type),x,y,144,()=>selector.Commit(type),type==AnnotationType.Remove);
+                    var text=button.GetComponentInChildren<TMP_Text>(); text.fontSize=16;text.fontSizeMin=12;text.fontSizeMax=16; text.rectTransform.anchoredPosition=new Vector2(36,-8); text.rectTransform.sizeDelta=new Vector2(102,32);
+                    // Three type buttons per row: a 24 px glyph leaves 102 px, enough for "[X] ENTFERNEN" at 12 px.
+                    var glyph=PanelBase.Rectangle("Type glyph",button.transform,8,12,24,24).gameObject.AddComponent<AnnotationGlyph>(); glyph.Kind=type; glyph.raycastTarget=false;
+                }
+                TypeButton(AnnotationType.Remove,24,104); TypeButton(AnnotationType.Keep,168,104); TypeButton(AnnotationType.Note,312,104);
+                TypeButton(AnnotationType.Missing,24,168); TypeButton(AnnotationType.New,168,168); TypeButton(AnnotationType.Changed,312,168);
+                panel.Text(L.Get("text.selectChoose"),24,224,432,20,DesignTokens.Label);
+                panel.Button(L.Get("button.redraw"),24,248,208,selector.Begin);
+                panel.Button(L.Get("button.cancel"),248,248,208,()=>Show("annotate"));
+                return;
+            }
+            bool busyNow=selector.Current==ObjectSelector.State.Processing;
+            panel.Header(L.Get("page.annotate.label"),L.Get("button.selectObject"));
+            panel.Text(L.Get(busyNow?"text.selectBusy":"text.selectHint"),24,104,432,80);
+            if(!busyNow&&!selector.SamAvailable) panel.Text(L.Get("text.selectNoSam"),24,192,432,40,DesignTokens.Label);
+            panel.Button(L.Get("button.cancel"),24,248,432,()=>Show("annotate"));
         }
         void PickerPage()
         {
@@ -358,18 +401,9 @@ namespace TwinInspector
                 panel.Button(L.Get("button.dismiss"),24,248,208,()=>{app.Diff.Dismiss();Show("list");});
                 panel.Button(L.Get("button.confirm"),248,248,208,()=>{app.Diff.Confirm();Show("list");},true);return;
             }
-            bool canPick=app.Picker.Available&&item!=null&&freshAnnotations.Contains(item.id);
-            if(canPick)
-            {
-                panel.Button(L.Get("button.list"),24,248,144,()=>Show("list"));
-                var pick=panel.Button(L.Get("button.pickObject"),168,248,144,()=>app.Picker.Arm());pick.interactable=!app.Picker.Busy&&!app.Picker.Armed;
-                panel.Button(L.Get("button.done"),312,248,144,()=>{app.Placer.Active=false;Show("setup");},true);
-            }
-            else
-            {
-                panel.Button(L.Get("button.list"),24,248,208,() => Show("list"));
-                panel.Button(L.Get("button.done"),248,248,208,() => { app.Placer.Active=false; Show("setup"); },true);
-            }
+            // Pick object (a visible surface patch from one SAM point) was replaced by 03 Annotate → Select object.
+            panel.Button(L.Get("button.list"),24,248,208,() => Show("list"));
+            panel.Button(L.Get("button.done"),248,248,208,() => { app.Placer.Active=false; Show("setup"); },true);
         }
         void ListPage()
         {

@@ -39,6 +39,8 @@ namespace TwinInspector
             if (Selected == null) return;
             Selected.type = type.ToString().ToLowerInvariant(); Selected.label = type.ToString(); Save();
         }
+        /// <summary>Deletes every annotation of this space (for testing). The previous file stays as <c>.bak</c> (JsonStore).</summary>
+        public void Clear() { document.items.Clear(); Selected = null; Save(); }
         public void DeleteSelected()
         { if (Selected == null) return; document.items.Remove(Selected); Selected = null; Save(); }
         public AnnotationDocument Snapshot()

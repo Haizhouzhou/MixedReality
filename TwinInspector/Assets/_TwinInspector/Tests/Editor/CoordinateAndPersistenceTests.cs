@@ -54,6 +54,23 @@ namespace TwinInspector.Tests
             }
             finally { Directory.Delete(folder,true); }
         }
+
+        [Test]
+        public void ClearRemovesEveryAnnotationAndKeepsThePreviousFileAsBackup()
+        {
+            string folder=Path.Combine("Temp","TwinInspectorTests",Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+            string path=Path.Combine(folder,"annotations.json");
+            try
+            {
+                var store=new AnnotationStore("fixture",path);
+                store.Add(Vector3.one,Vector3.up,Vector3.zero,new[]{0f,0f,0f,1f}); store.Add(Vector3.zero,Vector3.up,Vector3.zero,new[]{0f,0f,0f,1f},AnnotationType.Remove,null);
+                store.Clear();
+                Assert.That(store.Items.Count,Is.Zero); Assert.That(store.Selected,Is.Null);
+                Assert.That(new AnnotationStore("fixture",path).Items.Count,Is.Zero);
+                StringAssert.Contains("\"remove\"",File.ReadAllText(path+".bak"),"the cleared annotations are still in the backup");
+            }
+            finally { Directory.Delete(folder,true); }
+        }
         [TestCase("../secret")]
         [TestCase("C:/outside")]
         [TestCase("/absolute")]

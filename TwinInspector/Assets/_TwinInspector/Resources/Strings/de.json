@@ -259,5 +259,22 @@
   "button.forgetAlignment": "Ausrichtung löschen",
   "button.forget": "Löschen",
   "text.forgetBody": "Löscht die gespeicherte Ausrichtung dieses Raums und verschiebt den Zwilling zufällig. Anmerkungen bleiben. Danach kann Auto-Ausrichten neu ausrichten.",
-  "toast.alignmentForgotten": "Ausrichtung gelöscht. Auto-Ausrichten testen."
+  "toast.alignmentForgotten": "Ausrichtung gelöscht. Auto-Ausrichten testen.",
+  "button.selectObject": "Objekt wählen",
+  "page.select.found": "Objekt gefunden",
+  "text.selectHint": "Das gewünschte Objekt anpinchen.",
+  "text.selectBusy": "Objekt wird gesucht…",
+  "text.selectNoSam": "SAM-Modelle fehlen: Auswahl nur nach dem Zwillingsnetz.",
+  "text.selectChoose": "Typ für das markierte Objekt wählen:",
+  "button.redraw": "Neu zeichnen",
+  "toast.objectMarked0": "Markiert · {0}",
+  "type.glyph.remove": "[X] ENTFERNEN",
+  "type.glyph.keep": "[=] BEHALTEN",
+  "type.remove": "Entfernen",
+  "type.keep": "Behalten",
+  "page.select.point": "Kein Objekt hier · Punkt markieren",
+  "button.clearAnnotations": "Alle löschen",
+  "text.clearConfirm0": "Die {0} Annotationen dieses Raums löschen? Das lässt sich nicht rückgängig machen.",
+  "button.deleteAll": "Alle löschen",
+  "toast.annotationsCleared": "Alle Annotationen gelöscht"
 }

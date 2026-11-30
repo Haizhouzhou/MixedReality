@@ -15,9 +15,31 @@ namespace TwinInspector
         public double EncoderMs {get;private set;}
         public double MaxScheduleMs {get;private set;}
         public double DecoderScheduleMs {get;private set;}
-        public SamRunner(SamModels modelManifest,string modelDirectory){models=modelManifest;directory=modelDirectory;}
-        public async Task<float[]> RunAsync(Color32[] pixels,Vector2 prompt,float budget,CancellationToken token)
+        /// <summary>Which of the decoder's masks was used (0 for a single-mask decoder) and the scores it chose from.</summary>
+        public int LastChoice {get;private set;}
+        public float[] LastScores {get;private set;}
+        public const float MinScore=.8f, MaxAreaFraction=.35f;
+        /// <summary>A four-mask decoder returns the single-output mask (0) and three nested levels (1 part, 2, 3 whole). The
+        /// best-scored level is often only a part (one seat segment of the CAB Cray in the export check, score 0.98, against
+        /// 0.87 for the whole machine), so take the largest level that SAM still scores well and that is not the background
+        /// (over 35 % of the image).</summary>
+        public static int ChooseMask(int[] areas,float[] scores)
         {
+            if(areas.Length<4)return 0;
+            int best=1;for(int i=2;i<4;i++)if(scores[i]>scores[best])best=i;
+            int choice=best;
+            for(int i=1;i<4;i++)if(scores[i]>=MinScore&&areas[i]<=MaxAreaFraction*256*256&&areas[i]>areas[choice])choice=i;
+            return choice;
+        }
+        public SamRunner(SamModels modelManifest,string modelDirectory){models=modelManifest;directory=modelDirectory;}
+        public Task<float[]> RunAsync(Color32[] pixels,Vector2 prompt,float budget,CancellationToken token)
+            => RunAsync(pixels,new[]{prompt.x,prompt.y,0f,0f},new[]{1f,-1f},budget,token);
+        /// <summary>A positive point is label 1 (plus a padding point, label -1); a box is its two corners with labels 2 and 3.
+        /// Coordinates are 1024 px with a top-left origin.</summary>
+        public static (float[] coords,float[] labels) BoxPrompt(Rect box)=>(new[]{box.xMin,box.yMin,box.xMax,box.yMax},new[]{2f,3f});
+        public async Task<float[]> RunAsync(Color32[] pixels,float[] promptCoords,float[] promptLabels,float budget,CancellationToken token)
+        {
+            if(promptCoords.Length!=promptLabels.Length*2)throw new ArgumentException("One x,y pair per label");
             if(encoder==null)
             {
                 var backend=SystemInfo.supportsComputeShaders?BackendType.GPUCompute:BackendType.CPU;
@@ -53,8 +75,8 @@ namespace TwinInspector
                 embedding.ReadbackRequest();
                 while(!embedding.IsReadbackRequestDone())await Awaitable.NextFrameAsync(token);
                 // Keep encoder output on the GPU; decoder consumes that same tensor.
-                using(var coords=new Tensor<float>(new TensorShape(1,2,2),new[]{prompt.x,prompt.y,0f,0f}))
-                using(var labels=new Tensor<float>(new TensorShape(1,2),new[]{1f,-1f}))
+                using(var coords=new Tensor<float>(new TensorShape(1,promptLabels.Length,2),promptCoords))
+                using(var labels=new Tensor<float>(new TensorShape(1,promptLabels.Length),promptLabels))
                 using(var mask=new Tensor<float>(new TensorShape(1,1,256,256)))
                 using(var hasMask=new Tensor<float>(new TensorShape(1),new[]{0f}))
                 using(var original=new Tensor<float>(new TensorShape(2),new[]{1024f,1024f}))
@@ -64,8 +86,17 @@ namespace TwinInspector
                     if(!models.low_res_only)decoder.SetInput("orig_im_size",original);
                     frame.Restart();decoder.Schedule();DecoderScheduleMs=frame.Elapsed.TotalMilliseconds;
                     var output=decoder.PeekOutput("low_res_masks") as Tensor<float>;
+                    var iou=decoder.PeekOutput("iou_predictions") as Tensor<float>;
                     using(var cpu=await output.ReadbackAndCloneAsync())
-                    {token.ThrowIfCancellationRequested();return cpu.DownloadToArray();}
+                    using(var scoreCpu=await iou.ReadbackAndCloneAsync())
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var all=cpu.DownloadToArray();int count=all.Length/(256*256);LastScores=scoreCpu.DownloadToArray();
+                        if(count<=1){LastChoice=0;return all;}
+                        var areas=new int[count];for(int m=0;m<count;m++)for(int p=0;p<256*256;p++)if(all[m*256*256+p]>0)areas[m]++;
+                        LastChoice=ChooseMask(areas,LastScores);
+                        var chosen=new float[256*256];Array.Copy(all,LastChoice*256*256,chosen,0,chosen.Length);return chosen;
+                    }
                 }
             }
         }

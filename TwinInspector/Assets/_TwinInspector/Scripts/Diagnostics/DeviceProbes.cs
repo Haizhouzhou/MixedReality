@@ -124,11 +124,34 @@ namespace TwinInspector
                 bool planesOk=frame.TryGetNearFarPlanes(out var planes);text.AppendLine("TryGetNearFarPlanes="+planesOk);
                 if(planesOk)text.AppendLine(FormattableString.Invariant($"near={planes.nearZ} far={planes.farZ}"));
                 bool cpu=occlusion.TryAcquireEnvironmentDepthCpuImage(out var image);text.AppendLine("TryAcquireEnvironmentDepthCpuImage="+cpu);
-                if(cpu){try{text.AppendLine("CPU dimensions="+image.dimensions+" format="+image.format);}finally{image.Dispose();}}
+                if(cpu){try{text.AppendLine("CPU dimensions="+image.dimensions+" format="+image.format);text.AppendLine(SaveDepth(image));}finally{image.Dispose();}}
                 DevLog.Write(text.ToString());statusText=null;statusKey="text.probeLogged";
             }
             catch(Exception error){Fail("Depth probe: "+error);}
             finally{StopDepth();}
+        }
+        /// <summary>Saves the environment depth as files/probes/depth.png (near white, far black) with its range, to judge
+        /// whether the depth sensor can turn a SAM mask on the camera image into real 3D points.</summary>
+        static string SaveDepth(UnityEngine.XR.ARSubsystems.XRCpuImage image)
+        {
+            try
+            {
+                var plane=image.GetPlane(0);var data=plane.data;int w=image.width,h=image.height;var metres=new float[w*h];
+                bool f32=image.format==UnityEngine.XR.ARSubsystems.XRCpuImage.Format.DepthFloat32;
+                for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+                {
+                    int o=y*plane.rowStride+x*plane.pixelStride;
+                    metres[y*w+x]=f32?BitConverter.ToSingle(new[]{data[o],data[o+1],data[o+2],data[o+3]},0):(data[o]|data[o+1]<<8)/1000f;
+                }
+                float lo=float.MaxValue,hi=0;int valid=0;foreach(var m in metres)if(m>0&&!float.IsNaN(m)&&!float.IsInfinity(m)){lo=Mathf.Min(lo,m);hi=Mathf.Max(hi,m);valid++;}
+                var pixels=new Color32[w*h];
+                for(int i=0;i<pixels.Length;i++){float m=metres[i];byte g=(byte)(m>0&&hi>lo?255*(1-Mathf.Clamp01((m-lo)/(hi-lo))):0);pixels[(h-1-i/w)*w+i%w]=new Color32(g,g,g,255);}
+                var texture=new Texture2D(w,h,TextureFormat.RGBA32,false);texture.SetPixels32(pixels);texture.Apply();
+                var folder=System.IO.Path.Combine(Application.persistentDataPath,"probes");System.IO.Directory.CreateDirectory(folder);
+                var path=System.IO.Path.Combine(folder,"depth.png");System.IO.File.WriteAllBytes(path,texture.EncodeToPNG());Destroy(texture);
+                return FormattableString.Invariant($"depth saved={path} valid={valid}/{w*h} range={lo:F2}-{hi:F2} m");
+            }
+            catch(Exception error){return "depth save failed: "+error.Message;}
         }
         static string PropertyName(int id)
         {
@@ -157,6 +180,30 @@ namespace TwinInspector
         void Unavailable(){DevLog.Write("Editor: probe unavailable");statusText=null;statusKey="text.editorProbeUnavailable";}
         void Fail(string message){DevLog.Write(message);statusText=null;statusKey="probe.failed";}
 
+        /// <summary>Reality-mode selection needs the world-facing camera image. Opens every camera the app can see for one
+        /// frame and saves it to files/probes/camera_&lt;n&gt;.jpg, to tell whether Android XR gives this app the passthrough view,
+        /// an avatar camera, or nothing. Each camera is stopped again after at most 6 s.</summary>
+        async System.Threading.Tasks.Task CameraFrames()
+        {
+            var devices=WebCamTexture.devices;var folder=System.IO.Path.Combine(Application.persistentDataPath,"probes");System.IO.Directory.CreateDirectory(folder);
+            DevLog.Write("Camera frame probe devices="+devices.Length);
+            for(int i=0;i<devices.Length;i++)
+            {
+                var device=devices[i];WebCamTexture texture=null;
+                try
+                {
+                    texture=new WebCamTexture(device.name,1280,960,15);texture.Play();
+                    float until=Time.realtimeSinceStartup+6;
+                    while(Time.realtimeSinceStartup<until&&(!texture.didUpdateThisFrame||texture.width<32))await Awaitable.NextFrameAsync();
+                    if(texture.width<32){DevLog.Write($"Camera frame {i} name={device.name} front={device.isFrontFacing}: no frame within 6 s");continue;}
+                    var image=new Texture2D(texture.width,texture.height,TextureFormat.RGBA32,false);image.SetPixels32(texture.GetPixels32());image.Apply();
+                    var path=System.IO.Path.Combine(folder,"camera_"+i+".jpg");System.IO.File.WriteAllBytes(path,image.EncodeToJPG(85));Destroy(image);
+                    DevLog.Write($"Camera frame {i} name={device.name} front={device.isFrontFacing} kind={device.kind} size={texture.width}x{texture.height} rotation={texture.videoRotationAngle} saved={path}");
+                }
+                catch(Exception error){DevLog.Write($"Camera frame {i} name={device.name}: "+error.Message);}
+                finally{if(texture){texture.Stop();Destroy(texture);}}
+            }
+        }
         public void CameraProbe()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -180,7 +227,7 @@ namespace TwinInspector
                             if(value!=null)
                             {
                                 if(keyName=="REQUEST_AVAILABLE_CAPABILITIES")display=string.Join(",",AndroidJNI.FromIntArray(value.GetRawObject()));
-                                else if(keyName=="LENS_INTRINSIC_CALIBRATION"||keyName=="LENS_POSE_TRANSLATION"||keyName=="LENS_POSE_ROTATION")display="available";
+                                else if(keyName=="LENS_INTRINSIC_CALIBRATION"||keyName=="LENS_POSE_TRANSLATION"||keyName=="LENS_POSE_ROTATION")display=string.Join(",",Array.ConvertAll(AndroidJNI.FromFloatArray(value.GetRawObject()),f=>f.ToString("G6",System.Globalization.CultureInfo.InvariantCulture)));
                                 else display=value.Call<string>("toString");
                             }
                             text.AppendLine(keyName+"="+display);
@@ -188,6 +235,7 @@ namespace TwinInspector
                     }
                     DevLog.Write(text.ToString());statusText=null;statusKey="text.probeLogged";
                 }
+                _=CameraFrames();
             }
             catch(AndroidJavaException error){Fail("Camera2 probe denied/unavailable (including SecurityException): "+error.Message);}
             catch(Exception error){Fail("Camera2 probe: "+error);}

@@ -259,5 +259,22 @@
   "button.forgetAlignment": "Oublier l'alignement",
   "button.forget": "Oublier",
   "text.forgetBody": "Supprime l'alignement enregistré de cet espace et déplace le jumeau au hasard. Les annotations restent. L'alignement auto peut ensuite le réaligner.",
-  "toast.alignmentForgotten": "Alignement oublié. Essayez l'alignement auto."
+  "toast.alignmentForgotten": "Alignement oublié. Essayez l'alignement auto.",
+  "button.selectObject": "Choisir un objet",
+  "page.select.found": "Objet trouvé",
+  "text.selectHint": "Pincez l'objet à sélectionner.",
+  "text.selectBusy": "Recherche de l'objet…",
+  "text.selectNoSam": "Modèles SAM absents : sélection selon le maillage seul.",
+  "text.selectChoose": "Choisissez un type pour l'objet en surbrillance :",
+  "button.redraw": "Redessiner",
+  "toast.objectMarked0": "Marqué · {0}",
+  "type.glyph.remove": "[X] RETIRER",
+  "type.glyph.keep": "[=] GARDER",
+  "type.remove": "Retirer",
+  "type.keep": "Garder",
+  "page.select.point": "Aucun objet ici · marquer ce point",
+  "button.clearAnnotations": "Tout effacer",
+  "text.clearConfirm0": "Supprimer les {0} annotations de cet espace ? Action irréversible.",
+  "button.deleteAll": "Tout supprimer",
+  "toast.annotationsCleared": "Toutes les annotations supprimées"
 }

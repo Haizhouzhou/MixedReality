@@ -259,5 +259,22 @@
   "button.forgetAlignment": "Forget alignment",
   "button.forget": "Forget",
   "text.forgetBody": "Deletes this space's saved alignment and moves the twin to a random wrong position. Annotations are kept. Auto align can then align it again.",
-  "toast.alignmentForgotten": "Alignment forgotten. Try Auto align."
+  "toast.alignmentForgotten": "Alignment forgotten. Try Auto align.",
+  "button.selectObject": "Select object",
+  "page.select.found": "Object found",
+  "text.selectHint": "Pinch the object you want to select.",
+  "text.selectBusy": "Finding the object…",
+  "text.selectNoSam": "SAM models missing: selection follows the twin mesh only.",
+  "text.selectChoose": "Choose a type for the highlighted object:",
+  "button.redraw": "Redraw",
+  "toast.objectMarked0": "Marked · {0}",
+  "type.glyph.remove": "[X] REMOVE",
+  "type.glyph.keep": "[=] KEEP",
+  "type.remove": "Remove",
+  "type.keep": "Keep",
+  "page.select.point": "No object here · mark this point",
+  "button.clearAnnotations": "Clear all",
+  "text.clearConfirm0": "Delete the {0} annotations of this space? This cannot be undone.",
+  "button.deleteAll": "Delete all",
+  "toast.annotationsCleared": "All annotations deleted"
 }

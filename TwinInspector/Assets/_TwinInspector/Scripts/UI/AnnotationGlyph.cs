@@ -10,14 +10,16 @@ namespace TwinInspector
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear(); var r=GetPixelAdjustedRect(); Vector2 center=r.center; float radius=Mathf.Min(r.width,r.height)*.48f;
-            int count=Kind==AnnotationType.Missing?48:Kind==AnnotationType.Changed?3:4;
-            float start=Kind==AnnotationType.New?45:90;
+            int count=Kind==AnnotationType.Missing?48:Kind==AnnotationType.Changed?3:Kind==AnnotationType.Remove?8:Kind==AnnotationType.Keep?24:4;
+            float start=Kind==AnnotationType.New?45:Kind==AnnotationType.Remove?22.5f:90;
             float scale=Kind==AnnotationType.New?1.12f:1;
             Polygon(radius*scale,Color.black,0);
             Polygon((radius-2)*scale,AnnotationTypes.Colour(Kind),0);
             var ink=new Color(.067f,.067f,.067f,1);
             if(Kind==AnnotationType.Missing || Kind==AnnotationType.New) { Bar(new Vector2(-radius*.45f,0),new Vector2(radius*.45f,0),3); if(Kind==AnnotationType.New) Bar(new Vector2(0,-radius*.45f),new Vector2(0,radius*.45f),3); }
             else if(Kind==AnnotationType.Changed) { var a=new Vector2(0,radius*.35f); var b=new Vector2(-radius*.33f,-radius*.30f); var c=new Vector2(radius*.33f,-radius*.30f); Bar(a,b,2); Bar(b,c,2); Bar(c,a,2); }
+            else if(Kind==AnnotationType.Remove) { float d=radius*.36f; Bar(new Vector2(-d,-d),new Vector2(d,d),3); Bar(new Vector2(-d,d),new Vector2(d,-d),3); }
+            else if(Kind==AnnotationType.Keep) { Bar(new Vector2(-radius*.4f,0),new Vector2(-radius*.1f,-radius*.32f),3); Bar(new Vector2(-radius*.1f,-radius*.32f),new Vector2(radius*.42f,radius*.32f),3); }
             else { int oldCount=count; count=24; Polygon(radius*.15f,ink,0); count=oldCount; }
             void Polygon(float size,Color tint,float unused)
             {

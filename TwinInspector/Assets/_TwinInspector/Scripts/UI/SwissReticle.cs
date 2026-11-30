@@ -37,16 +37,19 @@ namespace TwinInspector
             // In Tap mode the fingertip presses panels, so a ray dot on a panel only predicts a pinch that does nothing there.
             // The dot on twin surfaces stays: pinching the twin (annotations, picking) works in every mode.
             bool panelDot=app.Input.Desktop || InputRouter.PinchOnPanels;
-            bool show=app.Input.HasPointer && app.Input.Valid && (!app.Input.Desktop || app.Placer.Active) && (app.Input.OverUI ? panelDot : app.Style.Mode!=ViewMode.Passthrough && (!app.Placer.Active || app.Style.PlacementVisible(app.Input.PointerPosition)));
+            // Select object picks twin geometry in every mode, so its dot also shows in Reality mode, where the twin is hidden.
+            bool selecting=app.Selector && app.Selector.Current==ObjectSelector.State.Waiting;
+            bool show=app.Input.HasPointer && app.Input.Valid && (!app.Input.Desktop || app.Placer.Active || selecting) && (app.Input.OverUI ? panelDot : selecting || app.Style.Mode!=ViewMode.Passthrough && (!app.Placer.Active || app.Style.PlacementVisible(app.Input.PointerPosition)));
             show|=accepted;
             visual.SetActive(show); if(!show) return;
             var normal=accepted?app.Feedback.SurfaceNormal:app.Input.PointerNormal;
             var position=accepted?app.Feedback.SurfacePoint:app.Input.PointerPosition;
             visual.transform.SetPositionAndRotation(position+normal*.002f,Quaternion.LookRotation(-normal));
             float distance=Vector3.Distance(app.Viewer.transform.position,position);
-            float diameter=AngularPresentation.Diameter(distance,.35f,.010f);
+            // 0.9 degrees (about 3 cm at 2 m); 0.35 degrees was hard to see on the headset (Nov 30).
+            float diameter=AngularPresentation.Diameter(distance,.9f,.024f);
             visual.transform.localScale=Vector3.one*(diameter/.010f*(accepted?1.18f:Mathf.Lerp(1,.65f,app.Input.Strength)));
-            ink.SetColor("_BaseColor",accepted?app.Tokens.Paper:app.Placer.Active?app.Tokens.Accent:app.Tokens.Ink);
+            ink.SetColor("_BaseColor",accepted?app.Tokens.Paper:selecting?SelectionVolume.PendingTint:app.Placer.Active?app.Tokens.Accent:app.Tokens.Ink);
             paper.SetColor("_BaseColor",accepted?app.Tokens.Ink:app.Tokens.Paper);
         }
         void OnDestroy() { if(visual) Destroy(visual); if(mesh) Destroy(mesh); if(ink) Destroy(ink); if(paper) Destroy(paper); }

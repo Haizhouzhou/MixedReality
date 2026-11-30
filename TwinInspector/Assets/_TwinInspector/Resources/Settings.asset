@@ -34,6 +34,6 @@ MonoBehaviour:
   diffOverlapsPerFrame: 2048
   diffIgnoreFloorCeiling: 1
   diffMainThreadBudgetMs: 2
-  objectPickEnabled: 0
+  objectPickEnabled: 1
   objectPickFramesBudgetMs: 4
   editorModelsPath: tools/sam/models

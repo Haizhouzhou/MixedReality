@@ -8,7 +8,7 @@ namespace TwinInspector
     {
         TwinLoader loader; TwinRoot root; Camera viewer; ARCameraManager passthrough; DesignTokens tokens; GameObject grid;
         Mesh gridMesh; Vector3 lensCenter; float lastHit=-10,visibility;
-        bool hasLensCenter, scanView;
+        bool hasLensCenter, scanView, selectionShown, captureVisible;
         public ViewMode Mode { get; private set; }=ViewMode.Overlay;
         public float Blend { get; private set; }=.45f;
         public bool Technical { get; private set; }=true;
@@ -41,16 +41,22 @@ namespace TwinInspector
         public void SetLensRadius(float radius) => LensRadius=Mathf.Clamp(radius,.5f,5);
         /// <summary>Auto-align scanning: hide the twin and its grid so the viewer judges the room, not the model.</summary>
         public void SetScanView(bool value) { scanView=value; Apply(); }
+        /// <summary>A Select object highlight is drawn by the twin shader, so the twin stays loaded in Reality mode while one
+        /// shows; with _TwinAlpha 0 there only the selected object appears.</summary>
+        public void SetSelectionShown(bool value) { if(selectionShown==value) return; selectionShown=value; Apply(); }
+        /// <summary>Select object renders the twin for SAM; in Reality mode the twin is hidden, which gave SAM a blank image
+        /// and selected a shapeless patch (device test, Nov 30). Shown only around that one render request.</summary>
+        public void SetCaptureVisible(bool value) { if(captureVisible==value) return; captureVisible=value; Apply(); }
         public bool PlacementVisible(Vector3 point)
         { return Mode!=ViewMode.Passthrough && (Mode==ViewMode.Twin || Blend>.02f) && (!LensActive || hasLensCenter && visibility>.5f && Vector3.Distance(point,lensCenter)<LensRadius*.95f); }
         void Apply()
         {
             if(!loader || !viewer) return; // the camera can go first when the app quits
-            loader.SetVisible(Mode!=ViewMode.Passthrough && !scanView); loader.SetLens(LensActive); loader.SetTechnical(Technical);
+            loader.SetVisible((Mode!=ViewMode.Passthrough || selectionShown || captureVisible) && (!scanView || captureVisible)); loader.SetLens(LensActive); loader.SetTechnical(Technical);
             if(passthrough) passthrough.enabled=!Application.isEditor && Mode!=ViewMode.Twin;
             viewer.clearFlags=CameraClearFlags.SolidColor;
             viewer.backgroundColor=Mode==ViewMode.Twin?tokens.Paper2:Application.isEditor?new Color(.35f,.35f,.34f,1):Color.clear;
-            Shader.SetGlobalFloat("_TwinAlpha",Mode==ViewMode.Twin?1:Blend); Shader.SetGlobalFloat("_TwinTechnical",Technical?1:0);
+            Shader.SetGlobalFloat("_TwinAlpha",Mode==ViewMode.Twin?1:Mode==ViewMode.Passthrough?0:Blend); Shader.SetGlobalFloat("_TwinTechnical",Technical?1:0);
             Shader.SetGlobalFloat("_TwinLensEnabled",LensActive?1:0);
         }
         void LateUpdate()

@@ -57,7 +57,8 @@ namespace TwinInspector
             if(lastRegion!=item.region||regionType!=kind)
             {
                 lastRegion=item.region;regionType=kind;
-                if(lastRegion?.hull_twin!=null)
+                // A Select object region is shown by SelectionVolume (the object itself lights up), not as a flat hull.
+                if(lastRegion?.hull_twin!=null&&lastRegion.kind!="object")
                 {
                     if(!regionPatch){regionPatch=new GameObject("Confirmed region").AddComponent<RegionPatch>();regionPatch.transform.SetParent(transform,false);}
                     var hull=System.Array.ConvertAll(lastRegion.hull_twin,TwinRoot.Vector);

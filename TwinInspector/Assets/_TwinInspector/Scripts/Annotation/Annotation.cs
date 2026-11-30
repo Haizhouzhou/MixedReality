@@ -3,7 +3,9 @@ using System.Collections.Generic;
 
 namespace TwinInspector
 {
-    public enum AnnotationType { Missing, New, Changed, Note }
+    /// <summary>Stored lower-case by name. Remove and Keep (object tasks) were appended: an older app reads an unknown
+    /// name as Note (Kind below), so schema twin-annotations/2 is unchanged.</summary>
+    public enum AnnotationType { Missing, New, Changed, Note, Remove, Keep }
     [Serializable] public sealed class Annotation
     {
         public string id, type, label, created_utc, screenshot = "", comment = "";
