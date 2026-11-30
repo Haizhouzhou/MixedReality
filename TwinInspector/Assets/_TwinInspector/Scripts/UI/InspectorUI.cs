@@ -213,13 +213,14 @@ namespace TwinInspector
             void Row(string label,float y,float value,System.Action<float> changed,float min,float max,string suffix)
             // 96 px readout fits "−30 cm" at body size.
             { panel.Text(label,24,y+8,104,24,16); panel.Slider(value,changed,y,min,max,suffix,128,224,"F0"); }
-            // Sliders work in cm and degrees; the dock moves while they are dragged.
-            Row(L.Get("text.dockDistance"),104,InteractionPreferences.DockDistance*100,v=>InteractionPreferences.DockDistance=v/100,InteractionPreferences.MinDockDistance*100,InteractionPreferences.MaxDockDistance*100," cm");
-            Row(L.Get("text.dockSideways"),144,InteractionPreferences.DockYaw,v=>InteractionPreferences.DockYaw=v,-45,45,"°");
-            Row(L.Get("text.dockHeight"),184,InteractionPreferences.DockHeight*100,v=>InteractionPreferences.DockHeight=v/100,-30,20," cm");
+            // Sliders work in cm and degrees; the dock holds still while a slider is held and glides to the new place on release.
+            void Moved() { if(spatialStrip) spatialStrip.PlacementChanged(); }
+            Row(L.Get("text.dockDistance"),104,InteractionPreferences.DockDistance*100,v=>{ InteractionPreferences.DockDistance=v/100; Moved(); },InteractionPreferences.MinDockDistance*100,InteractionPreferences.MaxDockDistance*100," cm");
+            Row(L.Get("text.dockSideways"),144,InteractionPreferences.DockYaw,v=>{ InteractionPreferences.DockYaw=v; Moved(); },-45,45,"°");
+            Row(L.Get("text.dockHeight"),184,InteractionPreferences.DockHeight*100,v=>{ InteractionPreferences.DockHeight=v/100; Moved(); },-30,20," cm");
             panel.Text(L.Get("text.dockAutoHide"),24,224,432,20,DesignTokens.Label);
             panel.Button(L.Get(InteractionPreferences.PalmSummon?"button.palmOn":"button.palmOff"),24,248,144,()=>{ InteractionPreferences.PalmSummon=!InteractionPreferences.PalmSummon; if(spatialStrip) spatialStrip.RefreshPin(); Render(); },InteractionPreferences.PalmSummon);
-            panel.Button(L.Get("button.reset"),168,248,144,()=>{ InteractionPreferences.ResetDock(); if(spatialStrip) spatialStrip.RefreshPin(); Render(); });
+            panel.Button(L.Get("button.reset"),168,248,144,()=>{ InteractionPreferences.ResetDock(); if(spatialStrip) { spatialStrip.RefreshPin(); spatialStrip.PlacementChanged(); } Render(); });
             panel.Button(L.Get("button.back"),312,248,144,()=>Show("preferences"));
         }
         void SoundPage()

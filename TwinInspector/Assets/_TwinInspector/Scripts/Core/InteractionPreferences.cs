@@ -8,12 +8,13 @@ namespace TwinInspector
         public static string Language { get => PlayerPrefs.GetString("TwinInspector.language", ""); set { PlayerPrefs.SetString("TwinInspector.language",value); PlayerPrefs.Save(); } }
         public static bool GuideSeen { get => PlayerPrefs.GetInt("TwinInspector.guideSeen",0)!=0; set { PlayerPrefs.SetInt("TwinInspector.guideSeen",value?1:0); PlayerPrefs.Save(); } }
         public static bool LeftHand { get => PlayerPrefs.GetInt("TwinInspector.leftHand",0)!=0; set { PlayerPrefs.SetInt("TwinInspector.leftHand",value?1:0); PlayerPrefs.Save(); } }
-        /// <summary>How hands press panel buttons: pinch with the hand ray, tap with the fingertip (poke), or both (the default).</summary>
+        /// <summary>How hands press panel buttons: pinch with the hand ray, tap with the fingertip (poke, the default), or both.</summary>
         public enum PressMode { Pinch=0, Tap=1, Both=2 }
+        public const PressMode DefaultPress=PressMode.Tap;
         /// <summary>A choice made with the earlier two-way setting ("TwinInspector.tap") is kept.</summary>
         public static PressMode Press
         {
-            get => (PressMode)Mathf.Clamp(PlayerPrefs.GetInt("TwinInspector.pressMode",PlayerPrefs.HasKey("TwinInspector.tap")?PlayerPrefs.GetInt("TwinInspector.tap")!=0?1:0:2),0,2);
+            get => (PressMode)Mathf.Clamp(PlayerPrefs.GetInt("TwinInspector.pressMode",PlayerPrefs.HasKey("TwinInspector.tap")?PlayerPrefs.GetInt("TwinInspector.tap")!=0?1:0:(int)DefaultPress),0,2);
             set { PlayerPrefs.SetInt("TwinInspector.pressMode",(int)value); PlayerPrefs.Save(); }
         }
         public static bool Tap => Press!=PressMode.Pinch;

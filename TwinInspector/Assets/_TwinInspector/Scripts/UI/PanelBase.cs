@@ -84,7 +84,7 @@ namespace TwinInspector
             var inset = Rectangle("Fill",rect,1,1,width-2,46); var fill = inset.gameObject.AddComponent<Image>();
             var text = Text(label,12,8,width-24,32,DesignTokens.Body,false,rect); text.alignment = TextAlignmentOptions.MidlineLeft; text.enableAutoSizing=true; text.fontSizeMin=16; text.fontSizeMax=DesignTokens.Body; text.textWrappingMode=TextWrappingModes.NoWrap;
             var button = rect.gameObject.AddComponent<Button>(); button.targetGraphic = fill; button.transition = Selectable.Transition.None;
-            button.onClick.AddListener(() => { button.GetComponent<SwissButton>().Accepted(); action(); AppBootstrap.Instance?.Feedback?.Confirm(); });
+            button.onClick.AddListener(() => { if(!PressGuard.Accept(Time.unscaledTime)) return; button.GetComponent<SwissButton>().Accepted(); action(); AppBootstrap.Instance?.Feedback?.Confirm(); });
             rect.gameObject.AddComponent<SwissButton>().Configure(fill,text,tokens,primary); return button;
         }
         public void Slider(float value, Action<float> changed, float y=192, float min=0, float max=1, string suffix=" %", float x=24, float width=352, string format="F1")
@@ -112,7 +112,7 @@ namespace TwinInspector
             var text=Text(label,12,12,408,32,DesignTokens.Body,false,rect);
             text.enableAutoSizing=true;text.fontSizeMin=16;text.fontSizeMax=DesignTokens.Body;text.textWrappingMode=TextWrappingModes.NoWrap;
             var rule=Rectangle("Row rule",rect,0,55,432,1); rule.gameObject.AddComponent<Image>().color=tokens.Ink;
-            var button=rect.gameObject.AddComponent<Button>(); button.targetGraphic=fill; button.transition=Selectable.Transition.None; button.onClick.AddListener(()=> { action(); AppBootstrap.Instance?.Feedback?.Confirm(); });
+            var button=rect.gameObject.AddComponent<Button>(); button.targetGraphic=fill; button.transition=Selectable.Transition.None; button.onClick.AddListener(()=> { if(!PressGuard.Accept(Time.unscaledTime)) return; action(); AppBootstrap.Instance?.Feedback?.Confirm(); });
             rect.gameObject.AddComponent<SwissButton>().Configure(fill,text,tokens,selected);
         }
     }

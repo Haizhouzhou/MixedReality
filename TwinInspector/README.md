@@ -2,7 +2,7 @@
 
 This guide covers the Unity project, controls, Android deployment and external scan data. For an illustrated overview, see the [repository README](../README.md).
 
-TwinInspector v1.6 uses Unity **6000.3.26f1**, XRI **3.6.1**, OpenXR, URP, glTFast and Unity Inference Engine/Sentis **2.6.1**. The Android application version is **1.6.0**, code **9**, with package ID `com.mrtwin.inspector`; v1.6.0 versions the November 2026 changes (recenter handling, auto align while walking, ceiling matching, Roam steps, Diagnostics → Performance, lazy menu and minimize, pinch/tap input, review fixes). The tracked APK `Builds/TwinInspector-0.1.0.apk` is still the verified **v1.3** build; rebuild for the current features. It includes a 32-tile hall demo and can update an existing installation with `adb install -r`, preserving saved data. The existing filename is retained by the delivery scripts. External scans, caches, checkpoints and ONNX intermediates are excluded from Git. Serialized SAM models are tracked separately under `tools/sam/models` and excluded from the APK.
+TwinInspector v1.6 uses Unity **6000.3.26f1**, XRI **3.6.1**, OpenXR, URP, glTFast and Unity Inference Engine/Sentis **2.6.1**. The Android application version is **1.6.1**, code **10**, with package ID `com.mrtwin.inspector`; v1.6.0 versions the November 2026 changes (recenter handling, auto align while walking, ceiling matching, Roam steps, Diagnostics → Performance, lazy menu and minimize, pinch/tap input, review fixes). The tracked APK `Builds/TwinInspector-0.1.0.apk` is still the verified **v1.3** build; rebuild for the current features. It includes a 32-tile hall demo and can update an existing installation with `adb install -r`, preserving saved data. The existing filename is retained by the delivery scripts. External scans, caches, checkpoints and ONNX intermediates are excluded from Git. Serialized SAM models are tracked separately under `tools/sam/models` and excluded from the APK.
 
 ![Numbered inspection panel and tool strip in the HGE hall](docs/screenshots/v12-mode.png)
 
@@ -46,6 +46,24 @@ Stages can be run separately: `chunk`, `simplify`, `export`, `manifest`, `previe
 ```bash
 python -I tools/twin_pipeline.py all --session <CAB>/navvis_2022-06-25_11.14.36 --mesh proc/meshes/entrance_hall.ply --region auto --region-name "Main Hall" --origin auto --building CAB --datum-z -4.8 --workers 2 --out work/twin/CAB_MainHall
 python -I tools/package_demo.py work/twin/CAB_MainHall TwinInspector/Assets/StreamingAssets/twins/CAB_MainHall --building CAB
+```
+
+`CAB_G` is the middle wing of CAB floor G (the stair room, the cross-shaped hall, the corridor and the lounge with the open staircase), floor at 0 m in the CAB frame. The wing runs at 52.75° to the scan axes, so it is cut with `tools/crop_mesh.py`, which crops an oriented box in the aligned frame and keeps the original XYZ, from `mesh_simplified.ply` (8.6 M triangles), then run through the pipeline like CAB Main Hall:
+
+```bash
+python -I tools/crop_mesh.py <CAB>/navvis_2022-06-25_11.14.36 <CAB>/navvis_2022-06-25_11.14.36/proc/meshes/cab_g_wing.ply --mesh proc/meshes/mesh_simplified.ply --yaw 52.75 --u 20,73 --v=-38,-15 --z=-0.5,4.5
+python -I tools/twin_pipeline.py all --session <CAB>/navvis_2022-06-25_11.14.36 --mesh proc/meshes/cab_g_wing.ply --region auto --region-name "G Floor" --origin auto --building CAB --datum-z 0 --workers 2 --out work/twin/CAB_G
+python -I tools/push_space.py CAB_G
+```
+
+The result has 21 tiles and 571,408 LOD0 triangles. The many open crop borders are pinned, so LOD2 stays at 567,990 triangles (13.2 MB); CAB_G is therefore transferred, not packaged.
+
+`CAB_G_HD` is the same box cut from the full-resolution `mesh.ply` (42.5 M triangles) with a higher target ratio. Its 21 tiles have 1,288,905 LOD0 triangles (27.9 MB), 621,323 at LOD1 and 612,729 at LOD2; LOD0 is above the default 800 k triangle budget, so distant tiles fall back to LOD1:
+
+```bash
+python -I tools/crop_mesh.py <CAB>/navvis_2022-06-25_11.14.36 <CAB>/navvis_2022-06-25_11.14.36/proc/meshes/cab_g_wing_hd.ply --mesh proc/meshes/mesh.ply --yaw 52.75 --u 20,73 --v=-38,-15 --z=-0.5,4.5
+python -I tools/twin_pipeline.py all --session <CAB>/navvis_2022-06-25_11.14.36 --mesh proc/meshes/cab_g_wing_hd.ply --region auto --region-name "G Floor HD" --origin auto --building CAB --datum-z 0 --target-ratio 0.03 --workers 2 --out work/twin/CAB_G_HD
+python -I tools/push_space.py CAB_G_HD
 ```
 
 To add another space, choose its id, run the pipeline with `--out work/twin/<id>`, add an entry to `twins/spaces.json`, and either package it (`package_demo.py` into `twins/<id>`, `"packaged": true`; create its `.meta` files by opening the project in Unity before committing) or transfer it with `push_space.py <id>`.

@@ -34,7 +34,10 @@ namespace TwinInspector
         {
             if(!app || !app.Input || !visual) return;
             bool accepted=app.Feedback && app.Feedback.SurfaceConfirmation && Time.unscaledTime-app.Feedback.ConfirmedAt<.12f;
-            bool show=app.Input.HasPointer && app.Input.Valid && (!app.Input.Desktop || app.Placer.Active) && (app.Input.OverUI || app.Style.Mode!=ViewMode.Passthrough && (!app.Placer.Active || app.Style.PlacementVisible(app.Input.PointerPosition)));
+            // In Tap mode the fingertip presses panels, so a ray dot on a panel only predicts a pinch that does nothing there.
+            // The dot on twin surfaces stays: pinching the twin (annotations, picking) works in every mode.
+            bool panelDot=app.Input.Desktop || InputRouter.PinchOnPanels;
+            bool show=app.Input.HasPointer && app.Input.Valid && (!app.Input.Desktop || app.Placer.Active) && (app.Input.OverUI ? panelDot : app.Style.Mode!=ViewMode.Passthrough && (!app.Placer.Active || app.Style.PlacementVisible(app.Input.PointerPosition)));
             show|=accepted;
             visual.SetActive(show); if(!show) return;
             var normal=accepted?app.Feedback.SurfaceNormal:app.Input.PointerNormal;

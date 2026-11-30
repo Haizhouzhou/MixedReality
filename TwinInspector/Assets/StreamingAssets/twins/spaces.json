@@ -28,6 +28,20 @@
       "building": "HGE",
       "scan": "navvis_2022-02-06_12.55.11",
       "packaged": false
+    },
+    {
+      "id": "CAB_G",
+      "name": "CAB G Floor",
+      "building": "CAB",
+      "scan": "navvis_2022-06-25_11.14.36",
+      "packaged": false
+    },
+    {
+      "id": "CAB_G_HD",
+      "name": "CAB G Floor HD",
+      "building": "CAB",
+      "scan": "navvis_2022-06-25_11.14.36",
+      "packaged": false
     }
   ]
 }

@@ -30,6 +30,10 @@ namespace TwinInspector.Tests
             Assert.That(catalog.Default(Resources.Load<Settings>("Settings").DefaultSpace).id, Is.EqualTo("HG_MainHall"));
             Assert.That(catalog.Default("missing").id, Is.EqualTo(catalog.spaces[0].id));
             Assert.That(catalog.Find("CAB_MainHall").scan, Is.EqualTo("navvis_2022-06-25_11.14.36"));
+            Assert.That(catalog.Find("CAB_G").scan, Is.EqualTo(catalog.Find("CAB_MainHall").scan));
+            Assert.That(catalog.Find("CAB_G").packaged, Is.False);
+            Assert.That(catalog.Find("CAB_G_HD").scan, Is.EqualTo(catalog.Find("CAB_G").scan));
+            Assert.That(catalog.Find("CAB_G_HD").packaged, Is.False);
         }
 
         [Test] public void SpacesKeepSeparateStorageEvenFromOneScan()

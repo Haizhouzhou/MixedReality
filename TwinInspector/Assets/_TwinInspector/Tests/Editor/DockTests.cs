@@ -82,5 +82,33 @@ namespace TwinInspector.Tests
             }
             finally { InteractionPreferences.PalmSummon=palm; InteractionPreferences.DockPinnedSetting=pinned; }
         }
+
+        [Test] public void MenuPositionChangesAreSmallerThanTheLazyFollowDeadZone()
+        {
+            // Why the Menu position page must force a glide: the whole distance range never leaves the dead zone on its own.
+            float range=InteractionPreferences.MaxDockDistance-InteractionPreferences.MinDockDistance;
+            Assert.That(DockPlacement.ShouldGlide(false,range,0),Is.False);
+            Assert.That(DockPlacement.ShouldGlide(true,range,0),Is.True,"a forced glide continues until the dock has arrived");
+        }
+
+        [Test] public void TapIgnoresAQuickSecondPressButPinchDoesNot()
+        {
+            try
+            {
+                PressGuard.Reset();
+                Assert.That(PressGuard.Accept(10,true),Is.True);
+                Assert.That(PressGuard.Accept(10.2f,true),Is.False,"fingertip bounce");
+                Assert.That(PressGuard.Accept(10.2f+PressGuard.RepeatSeconds,true),Is.True);
+                PressGuard.Reset();
+                Assert.That(PressGuard.Accept(20,false),Is.True);
+                Assert.That(PressGuard.Accept(20.1f,false),Is.True,"pinch presses stay quick");
+            }
+            finally { PressGuard.Reset(); }
+        }
+
+        [Test] public void FingertipTapIsTheDefaultInput()
+        {
+            Assert.That(InteractionPreferences.DefaultPress,Is.EqualTo(InteractionPreferences.PressMode.Tap));
+        }
     }
 }

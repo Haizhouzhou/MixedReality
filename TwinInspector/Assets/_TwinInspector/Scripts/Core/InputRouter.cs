@@ -176,7 +176,9 @@ namespace TwinInspector
                 Vector3 panelPoint=default; bool aiming=PinchOnPanels && PanelHit(ray,out panelPoint);
                 // A hand within reach of a panel is tapping, not pointing: its aim pose then runs along the panel, not at it.
                 bool tapping=handNear[side];
-                if(!ray || !Available(ray) || tapping || !aiming && Time.unscaledTime-handSince[side]>StubSeconds) { if(handLines[side]) handLines[side].enabled=false; continue; }
+                // The found-hand stub announces a ray for pressing panels; in Tap mode there is none, so it is not drawn.
+                bool stub=PinchOnPanels && Time.unscaledTime-handSince[side]<=StubSeconds;
+                if(!ray || !Available(ray) || tapping || !aiming && !stub) { if(handLines[side]) handLines[side].enabled=false; continue; }
                 var line=handLines[side];
                 if(!line)
                 {

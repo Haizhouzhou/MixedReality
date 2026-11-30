@@ -88,6 +88,15 @@ namespace TwinInspector
             bodyYaw=Yaw(app.Viewer.transform.forward); initialized=true;
             if(instant) { WorldPose=Home(); gliding=false; glideVelocity=Vector3.zero; transform.SetPositionAndRotation(WorldPose.position,WorldPose.rotation); PositionPanel(); }
         }
+        /// <summary>The Menu position page changed distance, sideways angle or height: move there now. Waiting for the lazy
+        /// follow did not work: its dead zone (25 cm, 15°) is larger than most of these changes, and the dock holds still while
+        /// a hand ray points at it, which on this page is nearly always.</summary>
+        public void PlacementChanged()
+        {
+            if(!app) return;
+            WorldPose=Home(); gliding=false; glideVelocity=Vector3.zero;
+            transform.SetPositionAndRotation(WorldPose.position,WorldPose.rotation); PositionPanel();
+        }
         /// <summary>Hide the dock now, even when pinned, until a raised palm (or Summon) brings it back.</summary>
         public void Minimize()
         {
@@ -121,10 +130,10 @@ namespace TwinInspector
                 if(palmSince<0) palmSince=Time.unscaledTime;
                 // A hold by the other hand (a drag in progress) waits. The palm hand itself often reads 0.4-0.9 pinch strength
                 // while turned up, so its own "hold" must not block it: that is why raising a palm sometimes did nothing (Nov 21).
-                bool otherHolding=app.Input.Held && (palmLeft&&!palmRight ? !app.Input.ActiveLeft : palmRight&&!palmLeft ? app.Input.ActiveLeft : false);
+                bool otherHolding=InputRouter.PinchOnPanels && app.Input.Held && (palmLeft&&!palmRight ? !app.Input.ActiveLeft : palmRight&&!palmLeft ? app.Input.ActiveLeft : false);
                 if(Time.unscaledTime-palmSince>=.18f)
                 {
-                    if(!otherHolding) { palmArmed=false; Reveal(); app.UI.Summon(); DevLog.Write("Menu summoned by palm ("+(palmLeft?"left":"right")+")"); }
+                    if(!otherHolding) { palmArmed=false; Recenter(true); Reveal(); app.UI.Summon(); DevLog.Write("Menu summoned by palm ("+(palmLeft?"left":"right")+")"); }
                     else if(!palmBlockedLogged) { palmBlockedLogged=true; DevLog.Write("Palm up ignored: the other hand is holding"); }
                 }
             }
