@@ -60,6 +60,7 @@ namespace TwinInspector
         public ObjectPicker Picker { get; private set; }
         public ObjectSelector Selector { get; private set; }
         public SelectionVolume Volume { get; private set; }
+        public EnvironmentDepth Depth { get; private set; }
         public InputRouter Input { get; private set; }
         public HandLocomotion Roam { get; private set; }
         public MicroFeedback Feedback { get; private set; }
@@ -148,6 +149,7 @@ namespace TwinInspector
                 Probes = gameObject.AddComponent<DeviceProbes>(); Probes.Initialize(viewer,meshManager,planeManager);
                 Picker = gameObject.AddComponent<ObjectPicker>(); Picker.Initialize(this);
                 Volume = gameObject.AddComponent<SelectionVolume>(); Volume.Initialize(this);
+                Depth = gameObject.AddComponent<EnvironmentDepth>(); Depth.Initialize(this);
                 Selector = gameObject.AddComponent<ObjectSelector>(); Selector.Initialize(this);
                 if(!Application.isEditor) {var source=gameObject.AddComponent<SceneSurfaceSource>();source.Initialize(meshManager);SceneSource=source;}
                 Diff=gameObject.AddComponent<DiffEngine>();Diff.Initialize(this);
@@ -200,7 +202,7 @@ namespace TwinInspector
             if(Root) Destroy(Root.gameObject);
             // Explicit nulls: callers use ?. which does not see destroyed Unity objects as null.
             Root=null; Loader=null; Anchors=null; Style=null; Manual=null; Markers=null; AutoAlign=null; Placer=null; Performance=null;
-            Probes=null; Picker=null; Selector=null; Volume=null; Roam=null; Feedback=null; Diff=null; SceneSource=null; Annotations=null;
+            Probes=null; Picker=null; Selector=null; Volume=null; Depth=null; Roam=null; Feedback=null; Diff=null; SceneSource=null; Annotations=null;
         }
 
         /// <summary>Answer the start-up question; null or an unknown id opens the configured default space.</summary>

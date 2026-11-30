@@ -276,5 +276,9 @@
   "button.clearAnnotations": "Clear all",
   "text.clearConfirm0": "Delete the {0} annotations of this space? This cannot be undone.",
   "button.deleteAll": "Delete all",
-  "toast.annotationsCleared": "All annotations deleted"
+  "toast.annotationsCleared": "All annotations deleted",
+  "text.realityViews0": "Seen from {0} view(s). Move to another side and pause to add more (optional), or confirm.",
+  "text.realityDepthOnly": "Reality mode: headset depth only, not the twin.",
+  "toast.depthUnavailable": "No depth from the headset",
+  "toast.realityTooLarge": "That is part of a wall or floor; marking the point only"
 }

@@ -276,5 +276,9 @@
   "button.clearAnnotations": "Tout effacer",
   "text.clearConfirm0": "Supprimer les {0} annotations de cet espace ? Action irréversible.",
   "button.deleteAll": "Tout supprimer",
-  "toast.annotationsCleared": "Toutes les annotations supprimées"
+  "toast.annotationsCleared": "Toutes les annotations supprimées",
+  "text.realityViews0": "Vu sous {0} angle(s). Placez-vous d'un autre côté et attendez pour compléter (facultatif), ou confirmez.",
+  "text.realityDepthOnly": "Mode réalité : profondeur du casque seule, sans le jumeau.",
+  "toast.depthUnavailable": "Aucune profondeur du casque",
+  "toast.realityTooLarge": "C'est une partie de mur ou de sol ; seul le point est marqué"
 }

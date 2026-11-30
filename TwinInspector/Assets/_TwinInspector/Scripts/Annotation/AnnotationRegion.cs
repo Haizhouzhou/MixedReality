@@ -13,6 +13,10 @@ namespace TwinInspector
         public TriangleReference triangles;
         // An object can cross tile boundaries; keep the primary field compatible with /2.
         public TriangleReference[] additional_triangles;
+        // Reality-mode Select object (kind "reality"): the depth cells of the real object, centres in the twin frame.
+        public float[][] cells_twin;
+        public float cell_m;
+        public int views;
         [Serializable, Preserve] public sealed class TriangleReference
         {
             public string tile;

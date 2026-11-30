@@ -58,6 +58,7 @@ namespace TwinInspector
 
         AppBootstrap app;Texture3D texture,empty;Matrix4x4 boxFromLocal;Color tint;bool on;string shownId;AnnotationType shownType;
         CancellationTokenSource building;
+        RegionPatch realityPatch;string realityShownId;
 
         public void Initialize(AppBootstrap application)
         {
@@ -79,6 +80,7 @@ namespace TwinInspector
             if(!app||!app.Ready)return;
             if(app.Selector&&app.Selector.Current==ObjectSelector.State.Review)return;
             var item=app.Annotations.Selected;var region=item?.region;
+            if(region?.kind=="reality"&&region.cells_twin!=null){ShowReality(item);return;}
             if(region==null||region.kind!="object"||region.triangles==null){Hide();return;}
             if(on&&shownId==item.id&&shownType==item.Kind)return;
             var world=new List<Vector3>();var refs=new List<AnnotationRegion.TriangleReference>{region.triangles};
@@ -96,6 +98,7 @@ namespace TwinInspector
 
         async Task Build(List<Vector3> world,Color colour,CancellationToken token)
         {
+            if(realityPatch){Destroy(realityPatch.gameObject);realityPatch=null;realityShownId=null;}
             building?.Cancel();building=CancellationTokenSource.CreateLinkedTokenSource(token);var mine=building.Token;
             var toLocal=app.Root.transform.worldToLocalMatrix;
             var local=new Vector3[world.Count];for(int i=0;i<world.Count;i++)local[i]=toLocal.MultiplyPoint3x4(world[i]);
@@ -109,8 +112,18 @@ namespace TwinInspector
             tint=colour;on=true;Shader.SetGlobalTexture("_TwinSelection",texture);app.Style.SetSelectionShown(true);
         }
 
+        /// <summary>A Reality-mode selection: its depth cells as cubes in the type colour (the real object has no twin surface).</summary>
+        void ShowReality(Annotation item)
+        {
+            if(realityShownId==item.id&&realityPatch)return;
+            Hide();
+            var set=new HashSet<Vector3Int>();foreach(var c in item.region.cells_twin)set.Add(DepthSelection.Cell(app.Root.TwinToWorld(TwinRoot.Vector(c))));
+            if(!realityPatch)realityPatch=new GameObject("Reality annotation cells").AddComponent<RegionPatch>();
+            realityPatch.gameObject.SetActive(true);ObjectSelector.BuildCells(realityPatch,set,AnnotationTypes.Colour(item.Kind),.4f);realityShownId=item.id;
+        }
         public void Hide()
         {
+            if(realityPatch){Destroy(realityPatch.gameObject);realityPatch=null;}realityShownId=null;
             building?.Cancel();on=false;shownId=null;
             Shader.SetGlobalFloat("_TwinSelectionOn",0);Shader.SetGlobalTexture("_TwinSelection",empty);
             if(app&&app.Style)app.Style.SetSelectionShown(false);
@@ -130,7 +143,7 @@ namespace TwinInspector
             building?.Cancel();
             if(app&&app.Annotations!=null)app.Annotations.Changed-=ShowSelected;
             Shader.SetGlobalFloat("_TwinSelectionOn",0);
-            if(texture)Destroy(texture);if(empty)Destroy(empty);
+            if(texture)Destroy(texture);if(empty)Destroy(empty);if(realityPatch)Destroy(realityPatch.gameObject);
         }
     }
 }

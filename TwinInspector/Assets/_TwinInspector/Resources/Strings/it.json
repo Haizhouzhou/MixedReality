@@ -276,5 +276,9 @@
   "button.clearAnnotations": "Cancella tutto",
   "text.clearConfirm0": "Eliminare le {0} annotazioni di questo spazio? Non si può annullare.",
   "button.deleteAll": "Elimina tutto",
-  "toast.annotationsCleared": "Tutte le annotazioni eliminate"
+  "toast.annotationsCleared": "Tutte le annotazioni eliminate",
+  "text.realityViews0": "Visto da {0} angolazione/i. Spostati su un altro lato e fermati per aggiungere (facoltativo), oppure conferma.",
+  "text.realityDepthOnly": "Modalità realtà: solo profondità del visore, non il gemello.",
+  "toast.depthUnavailable": "Nessuna profondità dal visore",
+  "toast.realityTooLarge": "È parte di una parete o del pavimento; si segna solo il punto"
 }

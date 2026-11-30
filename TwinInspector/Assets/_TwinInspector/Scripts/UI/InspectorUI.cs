@@ -364,6 +364,16 @@ namespace TwinInspector
         void SelectPage()
         {
             var selector=app.Selector;
+            if(selector.Current==ObjectSelector.State.Review&&selector.RealityMode&&!selector.PointOnly&&!selector.Confirmed)
+            {
+                // Reality mode: walking to another side is optional (objects often stand against a wall); Confirm when enough.
+                panel.Header(L.Get("page.annotate.label"),L.Get("page.select.found"),selector.LastSummary);
+                panel.Text(L.Format("text.realityViews0",selector.Views),24,104,432,80);
+                panel.Button(L.Get("button.redraw"),24,248,144,selector.Begin);
+                panel.Button(L.Get("button.cancel"),168,248,144,()=>Show("annotate"));
+                panel.Button(L.Get("button.confirm"),312,248,144,selector.Confirm,true);
+                return;
+            }
             if(selector.Current==ObjectSelector.State.Review)
             {
                 panel.Header(L.Get("page.annotate.label"),L.Get(selector.PointOnly?"page.select.point":"page.select.found"),selector.LastSummary);
@@ -384,7 +394,9 @@ namespace TwinInspector
             bool busyNow=selector.Current==ObjectSelector.State.Processing;
             panel.Header(L.Get("page.annotate.label"),L.Get("button.selectObject"));
             panel.Text(L.Get(busyNow?"text.selectBusy":"text.selectHint"),24,104,432,80);
-            if(!busyNow&&!selector.SamAvailable) panel.Text(L.Get("text.selectNoSam"),24,192,432,40,DesignTokens.Label);
+            bool depthMode=app.Style.Mode==ViewMode.Passthrough&&app.Depth&&app.Depth.Available;
+            if(!busyNow&&depthMode) panel.Text(L.Get("text.realityDepthOnly"),24,192,432,40,DesignTokens.Label);
+            else if(!busyNow&&!selector.SamAvailable) panel.Text(L.Get("text.selectNoSam"),24,192,432,40,DesignTokens.Label);
             panel.Button(L.Get("button.cancel"),24,248,432,()=>Show("annotate"));
         }
         void PickerPage()

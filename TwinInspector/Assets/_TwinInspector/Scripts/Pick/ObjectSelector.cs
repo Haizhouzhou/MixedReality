@@ -13,11 +13,11 @@ namespace TwinInspector
     /// <summary>03 Annotate → Select object. Pinch an object once: MobileSAM segments it in a twin render taken from the eye
     /// towards that point, the hit triangles grow into the whole connected twin object (ObjectSelection.Grow), the object
     /// lights up continuously through the twin shader (SelectionVolume), and the chosen type (Remove, Keep, Note, Missing,
-    /// New, Changed) is stored as an annotation with that region. It selects twin geometry, so in Reality mode it marks the
-    /// twin object under the real one, given a good alignment. A loop selection was tried and removed (Nov 30): drawing in
-    /// the air was imprecise and easy to trigger by accident.</summary>
+    /// New, Changed) is stored as an annotation with that region. In Reality mode with headset depth it works on the real
+    /// scene instead, independent of the twin (ObjectSelector.Reality.cs). A loop selection was tried and removed (Nov 30):
+    /// drawing in the air was imprecise and easy to trigger by accident.</summary>
     [DefaultExecutionOrder(100)] // after InputRouter has routed this frame's pinch
-    public sealed class ObjectSelector : MonoBehaviour
+    public sealed partial class ObjectSelector : MonoBehaviour
     {
         public enum State { Idle, Waiting, Processing, Review }
         AppBootstrap app;SamModels models;SamRunner runner;CancellationTokenSource operation;
@@ -40,14 +40,22 @@ namespace TwinInspector
         }
 
         /// <summary>Start waiting for a pinch on an object. The panel stays open (it sits beside the view) so Cancel is at hand.</summary>
-        public void Begin(){if(Current==State.Processing)return;pendingRegion=null;app.Volume?.ShowSelected();app.Placer.Active=false;Set(State.Waiting);}
-        public void Cancel(){operation?.Cancel();pendingRegion=null;app.Volume?.ShowSelected();Set(State.Idle);}
+        public void Begin(){if(Current==State.Processing)return;pendingRegion=null;ClearReality();app.Volume?.ShowSelected();app.Placer.Active=false;Set(State.Waiting);}
+        public void Cancel(){operation?.Cancel();pendingRegion=null;ClearReality();app.Depth?.End();app.Volume?.ShowSelected();Set(State.Idle);}
 
         void LateUpdate()
         {
-            if(!app||!app.Ready||!app.Input||Current!=State.Waiting)return;
+            if(!app||!app.Ready||!app.Input)return;
+            if(Current==State.Review&&RealityMode){RealityLateUpdate();return;}
+            if(Current!=State.Waiting)return;
             var input=app.Input;
             if(!input.Pressed||input.OverUI)return;
+            if(app.Style.Mode==ViewMode.Passthrough&&app.Depth&&app.Depth.Available)
+            {
+                if(!input.ConsumePress())return;
+                eye=app.Viewer.transform.position;eyeRotation=app.Viewer.transform.rotation;aim=input.Aim;
+                _=ProcessReality();return;
+            }
             if(!input.HasBuildingHit){if(input.ConsumePress())Notify("toast.pointAtAVisibleTwinSurface");return;}
             if(!input.ConsumePress())return;
             eye=app.Viewer.transform.position;eyeRotation=app.Viewer.transform.rotation;tapPoint=input.BuildingHit.point;
@@ -57,7 +65,7 @@ namespace TwinInspector
 
         async Task Process()
         {
-            Set(State.Processing);operation=new CancellationTokenSource();operation.CancelAfter(TimeSpan.FromSeconds(45));var token=operation.Token;
+            RealityMode=false;Set(State.Processing);operation=new CancellationTokenSource();operation.CancelAfter(TimeSpan.FromSeconds(45));var token=operation.Token;
             var clock=Stopwatch.StartNew();string outcome="failed";double samMs=0;int seeds=0,count=0;
             try
             {
@@ -174,7 +182,7 @@ namespace TwinInspector
         {
             if(Current!=State.Review||(pendingRegion==null&&!PointOnly))return;
             var item=app.Annotations.Add(app.Root.WorldToTwin(anchorPoint),app.Root.NormalToTwin(anchorNormal),app.Root.WorldToTwin(eye),app.Root.RotationToTwin(eyeRotation),type,pendingRegion);
-            DevLog.Write($"Select object stored {item.id} type={item.type} triangles={(pendingRegion==null?0:pendingRegion.triangles.indices.Length+pendingRegion.additional_triangles.Sum(r=>r.indices.Length))}");
+            DevLog.Write($"Select object stored {item.id} type={item.type} triangles={(pendingRegion?.triangles==null?0:pendingRegion.triangles.indices.Length+(pendingRegion.additional_triangles?.Sum(r=>r.indices.Length)??0))} cells={pendingRegion?.cells_twin?.Length??0} views={pendingRegion?.views??0}");
             pendingRegion=null;app.Feedback?.Confirm(true);
             app.UI.Notify(L.Format("toast.objectMarked0",AnnotationTypes.Prefix(type)));
             Begin(); // ready for the next object
@@ -204,7 +212,7 @@ namespace TwinInspector
         void Set(State state){Current=state;Changed?.Invoke();}
         void OnDestroy()
         {
-            operation?.Cancel();
+            operation?.Cancel();ClearReality();
             if(Current!=State.Processing){runner?.Dispose();runner=null;}else _=DisposeWhenIdle();
         }
         async Task DisposeWhenIdle(){while(Current==State.Processing)await Task.Yield();runner?.Dispose();runner=null;}

@@ -521,3 +521,21 @@ Developed on macOS with Unity 6000.3.26f1 (Hongrui Wu). Version stays 1.6.1.
 **iCloud.** `.nosync` did not stop iCloud: it put dataless conflict copies into `Library` after the rename and a Gradle build blocked reading one. The repository now lives in `~/Developer/MixedReality`, with a symlink at its old Desktop path and `~/Developer/Mesh` pointing at the scans.
 
 **Tests.** EditMode 75/75 (new: object growth, selection volume, mask choice, Remove/Keep, Clear). Device: selection, highlight and Clear checked by the user before the last Reality and growth fixes.
+
+## v1.7.0 — Select object in the twin and in reality — 2026-11-30 (Europe/Paris)
+
+Developed on macOS with Unity 6000.3.26f1 (Hongrui Wu). Version 1.7.0 (code 11). Versions the section above together with:
+
+**Reality-mode Select object from depth only.** In Reality mode, with headset depth, Select object no longer uses the twin. A pinch takes one environment depth frame (`EnvironmentDepth`: GPU readback of the left eye, 320×320), the pointing ray meets the depth cloud (scene mesh as fallback), the floor under the point is removed (lowest dense 2 cm band), walls are removed (vertical RANSAC planes wider than 2.5 m or reaching 2.3 m above the floor, using only points 10 cm above the floor), and the 3 cm cells connected to the point are the object, shown as cyan cubes. Until Confirm, moving 35 cm or turning 20° and pausing 0.4 s adds the connected cells seen from there; walking all round is optional. More than 3 m of cells is taken as wall or floor and offers to mark the point. The region (kind `reality`) stores the cells in the twin frame and the number of views; a selected stored one shows its cells in the type colour. The depth encoding is undocumented: the first frame is scored under 12 conventions (metres / NDC / reversed NDC × row flip × planar / radial) against the scene mesh and the best one is kept once its median error is below 12 cm. An Editor test caught the box front being removed as a wall because its plane crossed a 4 m strip of floor.
+
+**Offline SAM 2.1 run.** All 216 usable views of CAB_G_HD were segmented with SAM 2.1 small (20×20 prompts, about 30 s per view on the Mac GPU) and merged into 129 objects. Display cases, the stairs and door panels separate well; floor patches and wall panels where the geometric structure labels missed them still count as objects. Not yet used by the app.
+
+**Tests.** EditMode 80/80 (new: `DepthSelectionTests`). Not yet run on the headset: Reality-mode depth selection, the depth convention choice, the pointer dot and Reality capture fix.
+
+**Open.**
+- Headset: Reality depth selection on a free-standing and a wall-backed object; log the depth convention and its error; check the cube highlight against the real object; multi-view growth; store and reselect.
+- Headset: twin Select object after the growth limit (logit ≥ −1), the 4-mask choice on real objects, the larger dot, Reality capture of the twin.
+- Offline segmentation: drop low horizontal and wide flat vertical groups in the merge, then ship per-triangle object ids with the space and look them up on a pinch (live SAM as fallback).
+- Colour cameras for Reality mode: one checkerboard calibration (intrinsics with fisheye distortion, camera-to-head pose, latency) per headset, then SAM on the camera frame.
+- Part 2 main line: occupancy grid from depth against the twin for Missing/Extra detection per object.
+- Housekeeping: delete the old Bee cache folder (12 GB) and the duplicate dev APKs on the Desktop; consider moving `Mesh` out of iCloud; share one keystore so builds from other machines update in place.

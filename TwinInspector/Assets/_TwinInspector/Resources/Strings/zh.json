@@ -276,5 +276,9 @@
   "button.clearAnnotations": "清空",
   "text.clearConfirm0": "删除这个空间的 {0} 个标注？删除后不能恢复。",
   "button.deleteAll": "清空标注",
-  "toast.annotationsCleared": "已清空标注"
+  "toast.annotationsCleared": "已清空标注",
+  "text.realityViews0": "已从 {0} 个角度看到。换个位置停一下会继续加入，也可以直接确认。",
+  "text.realityDepthOnly": "现实模式：只用深度选择",
+  "toast.depthUnavailable": "头显没有深度数据",
+  "toast.realityTooLarge": "这是墙或地面的一部分，只标注这个点"
 }
