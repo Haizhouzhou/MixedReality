@@ -25,9 +25,9 @@ namespace TwinInspector
             if(triangles==null||triangles.Count<3)throw new ArgumentException("No triangles");
             Vector3 lo=triangles[0],hi=triangles[0];
             foreach(var p in triangles){lo=Vector3.Min(lo,p);hi=Vector3.Max(hi,p);}
-            var extent=hi-lo;float voxel=Mathf.Max(MinVoxel,Mathf.Max(extent.x,Mathf.Max(extent.y,extent.z))/(MaxCells-4));
-            var grid=new Grid{Voxel=voxel,Min=lo-Vector3.one*voxel*2};
-            grid.X=Mathf.Min(MaxCells,Mathf.CeilToInt(extent.x/voxel)+4);grid.Y=Mathf.Min(MaxCells,Mathf.CeilToInt(extent.y/voxel)+4);grid.Z=Mathf.Min(MaxCells,Mathf.CeilToInt(extent.z/voxel)+4);
+            var extent=hi-lo;float voxel=Mathf.Max(MinVoxel,Mathf.Max(extent.x,Mathf.Max(extent.y,extent.z))/(MaxCells-6));
+            var grid=new Grid{Voxel=voxel,Min=lo-Vector3.one*voxel*3};
+            grid.X=Mathf.Min(MaxCells,Mathf.CeilToInt(extent.x/voxel)+6);grid.Y=Mathf.Min(MaxCells,Mathf.CeilToInt(extent.y/voxel)+6);grid.Z=Mathf.Min(MaxCells,Mathf.CeilToInt(extent.z/voxel)+6);
             var core=new bool[grid.X*grid.Y*grid.Z];
             void Mark(Vector3 p)
             {
@@ -45,13 +45,15 @@ namespace TwinInspector
             for(int z=0;z<grid.Z;z++)for(int y=0;y<grid.Y;y++)for(int x=0;x<grid.X;x++)
             {
                 int i=x+grid.X*(y+grid.Y*z);if(core[i]){grid.Cells[i]=255;continue;}
-                bool near=false;
-                for(int dz=-1;dz<=1&&!near;dz++)for(int dy=-1;dy<=1&&!near;dy++)for(int dx=-1;dx<=1&&!near;dx++)
+                // Two cells of soft margin (170, then 90): the finer LOD0 surface lies up to about 5 cm off the LOD2 one, and
+                // one cell left it outside in places, which looked patchy on the headset (Dec 1).
+                int ring=3;
+                for(int dz=-2;dz<=2&&ring>1;dz++)for(int dy=-2;dy<=2&&ring>1;dy++)for(int dx=-2;dx<=2&&ring>1;dx++)
                 {
                     int nx=x+dx,ny=y+dy,nz=z+dz;
-                    if(nx>=0&&ny>=0&&nz>=0&&nx<grid.X&&ny<grid.Y&&nz<grid.Z&&core[nx+grid.X*(ny+grid.Y*nz)])near=true;
+                    if(nx>=0&&ny>=0&&nz>=0&&nx<grid.X&&ny<grid.Y&&nz<grid.Z&&core[nx+grid.X*(ny+grid.Y*nz)])ring=Mathf.Min(ring,Mathf.Max(Mathf.Abs(dx),Mathf.Max(Mathf.Abs(dy),Mathf.Abs(dz))));
                 }
-                if(near)grid.Cells[i]=140;
+                if(ring==1)grid.Cells[i]=170;else if(ring==2)grid.Cells[i]=90;
             }
             return grid;
         }

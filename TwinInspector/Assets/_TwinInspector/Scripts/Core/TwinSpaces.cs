@@ -16,6 +16,10 @@ namespace TwinInspector
         public bool packaged;
         /// <summary>File key for annotations, alignment and dismissals; spaces never share it, even when cut from one scan.</summary>
         public string Storage => id;
+        /// <summary>Skip on the space choice: no twin at all, Reality mode only (e.g. testing at home, Dec 1). Not in
+        /// spaces.json; its annotations are kept under its own id.</summary>
+        public static readonly TwinSpace None = new TwinSpace { id = "NoTwin", name = "No twin", building = "", scan = "none", packaged = false };
+        public bool IsNone => id == None.id;
     }
 
     /// <summary>twins/spaces.json, the list offered before the twin loads.</summary>

@@ -117,7 +117,7 @@ namespace TwinInspector
             }
             var colliders=new Dictionary<Collider,TileHandle>();
             foreach(var tile in app.Loader.Tiles)if(tile.Collision)foreach(var c in tile.Collision.GetComponentsInChildren<MeshCollider>())colliders[c]=tile;
-            var seeds=new Dictionary<TileHandle,HashSet<int>>();var depths=new List<float>();
+            var seeds=new Dictionary<TileHandle,HashSet<int>>();var depths=new List<float>();var seedPoints=new List<Vector3>();
             var commands=new NativeArray<RaycastCommand>(Mathf.Max(1,samples.Count),Allocator.Persistent);var hits=new NativeArray<RaycastHit>(Mathf.Max(1,samples.Count),Allocator.Persistent);JobHandle handle=default;
             try
             {
@@ -129,7 +129,7 @@ namespace TwinInspector
                 {
                     var hit=hits[i];if(!hit.collider||hit.triangleIndex<0||!colliders.TryGetValue(hit.collider,out var tile))continue;
                     if(!seeds.TryGetValue(tile,out var set)){set=new HashSet<int>();seeds[tile]=set;}set.Add(hit.triangleIndex);
-                    depths.Add(Vector3.Dot(hit.point-eye,capture.Camera.transform.forward));
+                    depths.Add(Vector3.Dot(hit.point-eye,capture.Camera.transform.forward));seedPoints.Add(hit.point);
                     float centre=(samples[i]-window.center).sqrMagnitude;
                     if(centre<best){best=centre;anchorPoint=hit.point;anchorNormal=Vector3.Dot(hit.normal,eye-hit.point)<0?-hit.normal:hit.normal;}
                 }
@@ -141,7 +141,7 @@ namespace TwinInspector
             // The back of the object lies behind its visible front by up to about its width.
             float width=window.width/1024*2*Mathf.Tan(capture.Camera.fieldOfView*.5f*Mathf.Deg2Rad)*depths[depths.Count/2];
             request.Near=Mathf.Max(.05f,near-.15f);request.Far=far+Mathf.Clamp(width,.3f,1.5f);
-            var floor=app.Root.WorldToTwin(anchorPoint);floor.z=app.Style.DatumZ;request.FloorY=app.Root.TwinToWorld(floor).y;
+            request.FloorY=FloorUnder(seedPoints);
             var planes=GeometryUtility.CalculateFrustumPlanes(capture.Camera);
             foreach(var tile in app.Loader.Tiles)
             {
@@ -153,6 +153,28 @@ namespace TwinInspector
             return request;
         }
 
+        /// <summary>The twin floor under the object: straight down from up to 24 of SAM's hits, the lowest upward surface
+        /// within 3 m, lower quartile over the hits. The space's nominal datum was a few centimetres off in places, so floor
+        /// triangles next to the object were not recognised and joined the selection (device test, Dec 1).</summary>
+        float FloorUnder(List<Vector3> points)
+        {
+            var floor=app.Root.WorldToTwin(anchorPoint);floor.z=app.Style.DatumZ;float datum=app.Root.TwinToWorld(floor).y;
+            var lows=new List<float>();bool backfaces=Physics.queriesHitBackfaces;Physics.queriesHitBackfaces=true;
+            try
+            {
+                int step=Mathf.Max(1,points.Count/24);
+                for(int i=0;i<points.Count;i+=step)
+                {
+                    float low=float.MaxValue;
+                    foreach(var h in Physics.RaycastAll(points[i]+Vector3.up*.01f,Vector3.down,3,1<<8,QueryTriggerInteraction.Ignore))
+                        if(Mathf.Abs(h.normal.y)>.85f)low=Mathf.Min(low,h.point.y);
+                    if(low<float.MaxValue)lows.Add(low);
+                }
+            }
+            finally{Physics.queriesHitBackfaces=backfaces;}
+            if(lows.Count==0)return datum;
+            lows.Sort();return lows[lows.Count/4];
+        }
         async Task<AnnotationRegion> Region(ObjectSelection.Request request,ObjectSelection.Result result,string source,CancellationToken token)
         {
             var toTwin=app.Root.WorldToTwinMatrix;var points=new List<Vector3>();var triangles=new List<int>();

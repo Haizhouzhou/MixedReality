@@ -13,7 +13,7 @@ namespace TwinInspector
         /// <summary>StreamingAssets folder holding one subfolder per packaged space.</summary>
         public static string SpacesRoot => Application.streamingAssetsPath + "/twins";
         public static string PackagedRoot(TwinSpace space) => space.packaged ? SpacesRoot + "/" + space.id : null;
-        static string ExternalRoot(TwinSpace space) => Path.Combine(Application.persistentDataPath, "twin", space.id);
+        public static string ExternalRoot(TwinSpace space) => Path.Combine(Application.persistentDataPath, "twin", space.id);
         /// <summary>Editor only: the workstation's pipeline output, settings.EditorDataPath/id.</summary>
         static string EditorRoot(Settings settings, TwinSpace space) => Application.isEditor && !string.IsNullOrWhiteSpace(settings.EditorDataPath) ? Path.Combine(RepositoryPath(settings.EditorDataPath), space.id) : null;
         /// <summary>Relative settings paths are relative to the repository root (the folder above the Unity project).</summary>

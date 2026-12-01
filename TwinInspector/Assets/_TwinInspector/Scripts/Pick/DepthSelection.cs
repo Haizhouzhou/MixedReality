@@ -124,6 +124,131 @@ namespace TwinInspector
             return walls;
         }
 
+        /// <summary>The limit around a selected object: upright, turned by `Yaw` degrees about the vertical, standing on the
+        /// floor. Later views only add points inside it; the user can enlarge or shrink it.</summary>
+        [Serializable] public sealed class Box
+        {
+            public Vector3 Center;public float Yaw;public Vector3 Size;
+            public bool Contains(Vector3 p){var r=Quaternion.Euler(0,-Yaw,0)*(p-Center);return Mathf.Abs(r.x)<=Size.x*.5f&&Mathf.Abs(r.y)<=Size.y*.5f&&Mathf.Abs(r.z)<=Size.z*.5f;}
+            /// <summary>Scaled about its centre, the bottom kept on the floor.</summary>
+            public Box Scaled(float factor,float floorY)
+            {
+                var size=Vector3.Max(Size*factor,Vector3.one*.1f);float bottom=float.IsNegativeInfinity(floorY)?Center.y-Size.y*.5f:floorY;
+                return new Box{Center=new Vector3(Center.x,bottom+size.y*.5f,Center.z),Yaw=Yaw,Size=size};
+            }
+            public Vector3[] Corners()
+            {
+                var c=new Vector3[8];var q=Quaternion.Euler(0,Yaw,0);
+                for(int i=0;i<8;i++)c[i]=Center+q*Vector3.Scale(Size*.5f,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+                return c;
+            }
+        }
+
+        /// <summary>Depth-image pixel of a world point; false behind the view or outside the image.</summary>
+        public static bool PixelOf(Frame f,Vector3 world,out int x,out int y)
+        {
+            var local=Quaternion.Inverse(f.Pose.rotation)*(world-f.Pose.position);x=y=-1;
+            if(local.z<=.01f)return false;
+            float u=(local.x/local.z-f.TanLeft)/(f.TanRight-f.TanLeft),v=(local.y/local.z-f.TanDown)/(f.TanUp-f.TanDown);
+            if(f.Convention.flipRows)v=1-v;
+            x=Mathf.FloorToInt(u*f.Width);y=Mathf.FloorToInt(v*f.Height);
+            return x>=0&&y>=0&&x<f.Width&&y<f.Height;
+        }
+
+        /// <summary>World point of every pixel (NaN where depth is invalid).</summary>
+        public static Vector3[] PointGrid(Frame f)
+        {
+            var grid=new Vector3[f.Width*f.Height];
+            for(int y=0;y<f.Height;y++)for(int x=0;x<f.Width;x++)grid[y*f.Width+x]=Unproject(f,x,y,f.Convention);
+            return grid;
+        }
+
+        static bool Usable(Vector3 p,float floorY,IReadOnlyList<Plane> walls)
+        {
+            if(float.IsNaN(p.x)||p.y<floorY+.03f)return false;
+            foreach(var plane in walls)if(Mathf.Abs(plane.GetDistanceToPoint(p))<.025f)return false;
+            return true;
+        }
+
+        /// <summary>The object in the depth image: from the pixel at `tap`, 4-connected pixels whose 3D points are close to
+        /// their neighbour's (2 cm plus 2 % of the distance), off the floor and walls. A depth jump (the wall behind a chair,
+        /// the next object) ends the region. Over `maxFraction` of the image means the pinch hit background.</summary>
+        public static List<Vector3> SegmentImage(Frame f,Vector3[] grid,Vector3 tap,float floorY,IReadOnlyList<Plane> walls,float maxFraction=.4f)
+        {
+            var result=new List<Vector3>();
+            if(!PixelOf(f,tap,out int sx,out int sy))return result;
+            int seed=-1;float best=float.MaxValue;
+            for(int dy=-6;dy<=6;dy++)for(int dx=-6;dx<=6;dx++)
+            {
+                int x=sx+dx,y=sy+dy;if(x<0||y<0||x>=f.Width||y>=f.Height)continue;
+                var p=grid[y*f.Width+x];if(!Usable(p,floorY,walls))continue;
+                float d=(p-tap).sqrMagnitude;if(d<best&&d<.01f){best=d;seed=y*f.Width+x;}
+            }
+            if(seed<0)return result;
+            var seen=new bool[grid.Length];var queue=new Queue<int>();seen[seed]=true;queue.Enqueue(seed);int limit=(int)(grid.Length*maxFraction);
+            while(queue.Count>0)
+            {
+                int i=queue.Dequeue();var p=grid[i];result.Add(p);
+                if(result.Count>limit){result.Clear();return result;}
+                int x=i%f.Width,y=i/f.Width;float step=.02f+.02f*Vector3.Distance(p,f.Pose.position);
+                void Visit(int nx,int ny)
+                {
+                    if(nx<0||ny<0||nx>=f.Width||ny>=f.Height)return;int n=ny*f.Width+nx;if(seen[n])return;
+                    var q=grid[n];if(!Usable(q,floorY,walls)||(q-p).sqrMagnitude>step*step)return;
+                    seen[n]=true;queue.Enqueue(n);
+                }
+                Visit(x+1,y);Visit(x-1,y);Visit(x,y+1);Visit(x,y-1);
+            }
+            return result;
+        }
+
+        /// <summary>Upright box around the points (main horizontal direction from their spread), standing on the floor,
+        /// with `margin` added on every side but the bottom.</summary>
+        public static Box FitBox(IReadOnlyList<Vector3> points,float floorY,float margin=.08f,Vector3? viewer=null)
+        {
+            var box=FitTight(points,floorY,margin);
+            if(viewer==null)return box;
+            // One view sees the front (a grazing top often not even that), so the box would be only a few centimetres deep
+            // and later views of the back would fall outside it. Deepen it away from the viewer to at least its width.
+            var away=box.Center-viewer.Value;away.y=0;if(away.sqrMagnitude<1e-6f)return box;away.Normalize();
+            var local=Quaternion.Euler(0,-box.Yaw,0)*away;bool alongX=Mathf.Abs(local.x)>Mathf.Abs(local.z);
+            float depth=alongX?box.Size.x:box.Size.z,width=alongX?box.Size.z:box.Size.x,target=Mathf.Clamp(width,.3f,1.2f);
+            if(depth>=target)return box;
+            var size=box.Size;if(alongX)size.x=target;else size.z=target;
+            var axis=Quaternion.Euler(0,box.Yaw,0)*(alongX?Vector3.right*Mathf.Sign(local.x):Vector3.forward*Mathf.Sign(local.z));
+            return new Box{Center=box.Center+axis*(target-depth)*.5f,Yaw=box.Yaw,Size=size};
+        }
+        static Box FitTight(IReadOnlyList<Vector3> points,float floorY,float margin)
+        {
+            Vector3 mean=Vector3.zero;foreach(var p in points)mean+=p;mean/=Mathf.Max(1,points.Count);
+            float xx=0,xz=0,zz=0;foreach(var p in points){float dx=p.x-mean.x,dz=p.z-mean.z;xx+=dx*dx;xz+=dx*dz;zz+=dz*dz;}
+            // Principal direction angle from +x towards +z; Unity's yaw turns +x towards -z, hence the minus.
+            float yaw=-.5f*Mathf.Atan2(2*xz,xx-zz)*Mathf.Rad2Deg;var inv=Quaternion.Euler(0,-yaw,0);
+            Vector3 lo=Vector3.one*float.MaxValue,hi=Vector3.one*float.MinValue;
+            foreach(var p in points){var r=inv*(p-mean);lo=Vector3.Min(lo,r);hi=Vector3.Max(hi,r);}
+            float bottom=float.IsNegativeInfinity(floorY)?lo.y+mean.y:floorY;float top=hi.y+mean.y+margin;
+            var centreLocal=new Vector3((lo.x+hi.x)*.5f,0,(lo.z+hi.z)*.5f);
+            var centre=mean+Quaternion.Euler(0,yaw,0)*centreLocal;centre.y=(bottom+top)*.5f;
+            return new Box{Center=centre,Yaw=yaw,Size=new Vector3(hi.x-lo.x+2*margin,top-bottom,hi.z-lo.z+2*margin)};
+        }
+
+        /// <summary>Cells of the object inside the box: occupied cells (2+ points) connected to the cells of `seeds`.</summary>
+        public static HashSet<Vector3Int> Cells(IReadOnlyList<Vector3> points,Box box,IEnumerable<Vector3> seeds)
+        {
+            var counts=new Dictionary<Vector3Int,int>();
+            foreach(var p in points)if(box.Contains(p)){var c=Cell(p);counts[c]=counts.TryGetValue(c,out int n)?n+1:1;}
+            var occupied=new HashSet<Vector3Int>();foreach(var pair in counts)if(pair.Value>=2)occupied.Add(pair.Key);
+            var result=new HashSet<Vector3Int>();var queue=new Queue<Vector3Int>();
+            foreach(var s in seeds){var c=Cell(s);if(occupied.Contains(c)&&result.Add(c))queue.Enqueue(c);}
+            while(queue.Count>0)
+            {
+                var c=queue.Dequeue();
+                for(int dz=-1;dz<=1;dz++)for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)
+                {var n=c+new Vector3Int(dx,dy,dz);if(occupied.Contains(n)&&result.Add(n))queue.Enqueue(n);}
+            }
+            return result;
+        }
+
         public static Vector3Int Cell(Vector3 p)=>new Vector3Int(Mathf.FloorToInt(p.x/Voxel),Mathf.FloorToInt(p.y/Voxel),Mathf.FloorToInt(p.z/Voxel));
         public static Vector3 Centre(Vector3Int c)=>new Vector3((c.x+.5f)*Voxel,(c.y+.5f)*Voxel,(c.z+.5f)*Voxel);
 
@@ -170,16 +295,16 @@ namespace TwinInspector
         }
 
         /// <summary>Outer faces of the cells as triangles (three world points each), for the cube highlight and the region.</summary>
-        public static List<Vector3> Faces(HashSet<Vector3Int> cells)
+        public static List<Vector3> Faces(HashSet<Vector3Int> cells,float scale=1)
         {
-            var tris=new List<Vector3>();float h=Voxel*.5f;
+            var tris=new List<Vector3>();float h=Voxel*.5f*scale;bool solid=scale>=1;
             Vector3Int[] dirs={Vector3Int.right,Vector3Int.left,Vector3Int.up,Vector3Int.down,new Vector3Int(0,0,1),new Vector3Int(0,0,-1)};
             foreach(var c in cells)
             {
                 var o=Centre(c);
                 foreach(var d in dirs)
                 {
-                    if(cells.Contains(c+d))continue;
+                    if(solid&&cells.Contains(c+d))continue;
                     Vector3 n=d;var a=n.x!=0?Vector3.up:Vector3.right;var b=Vector3.Cross(n,a);
                     var centre=o+n*h;var p0=centre+(-a-b)*h;var p1=centre+(a-b)*h;var p2=centre+(a+b)*h;var p3=centre+(-a+b)*h;
                     tris.AddRange(new[]{p0,p1,p2,p0,p2,p3});

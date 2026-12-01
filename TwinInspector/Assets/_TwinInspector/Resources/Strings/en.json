@@ -280,5 +280,10 @@
   "text.realityViews0": "Seen from {0} view(s). Move to another side and pause to add more (optional), or confirm.",
   "text.realityDepthOnly": "Reality mode: headset depth only, not the twin.",
   "toast.depthUnavailable": "No depth from the headset",
-  "toast.realityTooLarge": "That is part of a wall or floor; marking the point only"
+  "toast.realityTooLarge": "That is part of a wall or floor; marking the point only",
+  "button.boxSmaller": "Area −",
+  "button.boxLarger": "Area +",
+  "text.realityBox": "The lines show the selection area: Area + if part of the object is outside, Area − if it takes in something else.",
+  "text.skipNoTwin": "Skip: no twin, Reality mode only",
+  "toast.noTwinLoaded": "No twin loaded: Reality mode"
 }

@@ -368,7 +368,10 @@ namespace TwinInspector
             {
                 // Reality mode: walking to another side is optional (objects often stand against a wall); Confirm when enough.
                 panel.Header(L.Get("page.annotate.label"),L.Get("page.select.found"),selector.LastSummary);
-                panel.Text(L.Format("text.realityViews0",selector.Views),24,104,432,80);
+                panel.Text(L.Format("text.realityViews0",selector.Views),24,104,432,56,16);
+                panel.Text(L.Get("text.realityBox"),24,150,432,32,DesignTokens.Label);
+                panel.Button(L.Get("button.boxSmaller"),24,184,208,()=>selector.ScaleBox(1/1.2f));
+                panel.Button(L.Get("button.boxLarger"),248,184,208,()=>selector.ScaleBox(1.2f));
                 panel.Button(L.Get("button.redraw"),24,248,144,selector.Begin);
                 panel.Button(L.Get("button.cancel"),168,248,144,()=>Show("annotate"));
                 panel.Button(L.Get("button.confirm"),312,248,144,selector.Confirm,true);
@@ -498,7 +501,7 @@ namespace TwinInspector
             panel.Header(L.Get("page.space.label"),L.Get("page.space.heading"),L.Format("meta.0D2Of1D2Ready",available.Count,spaces.Count));
             // Greyed spaces have no packaged data and nothing transferred to this headset yet.
             string hint=available.Count<spaces.Count?L.Get("text.greyNoDataOnHeadset"):"";
-            if(!switching) hint=L.Format("text.skipOpens0",marked.name)+(hint==""?"":" · "+hint);
+            if(!switching) hint=L.Get("text.skipNoTwin")+(hint==""?"":" · "+hint);
             if(spaces.Count<=4)
             {
                 for(int i=0;i<spaces.Count;i++){var space=spaces[i];var button=panel.Button(space.name,24+i%2*224,104+i/2*64,208,()=>Pick(space),space==marked);button.interactable=available.Contains(space);}

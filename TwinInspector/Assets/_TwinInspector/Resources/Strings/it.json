@@ -280,5 +280,10 @@
   "text.realityViews0": "Visto da {0} angolazione/i. Spostati su un altro lato e fermati per aggiungere (facoltativo), oppure conferma.",
   "text.realityDepthOnly": "Modalità realtà: solo profondità del visore, non il gemello.",
   "toast.depthUnavailable": "Nessuna profondità dal visore",
-  "toast.realityTooLarge": "È parte di una parete o del pavimento; si segna solo il punto"
+  "toast.realityTooLarge": "È parte di una parete o del pavimento; si segna solo il punto",
+  "button.boxSmaller": "Area −",
+  "button.boxLarger": "Area +",
+  "text.realityBox": "Le linee mostrano l'area scelta: Area + se una parte dell'oggetto è fuori, Area − se include altro.",
+  "text.skipNoTwin": "Salta: nessun gemello, solo modalità realtà",
+  "toast.noTwinLoaded": "Nessun gemello caricato: modalità realtà"
 }

@@ -71,6 +71,58 @@ namespace TwinInspector.Tests
             Assert.That(DepthSelection.Score(new float[]{1,2,float.NaN},new float[]{1,2,3}),Is.EqualTo(float.PositiveInfinity),"too few samples to judge");
         }
 
+        /// <summary>A rendered planar depth image: eye at (0,1,-2) looking along +z at the room above.</summary>
+        static DepthSelection.Frame Render(int size=96)
+        {
+            var f=new DepthSelection.Frame{Width=size,Height=size,Values=new float[size*size],Pose=new Pose(new Vector3(0,1,-2),Quaternion.identity),TanLeft=-.6f,TanRight=.6f,TanDown=-.6f,TanUp=.6f};
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+            {
+                var d=DepthSelection.PixelDirection(f,x,y,false);var o=f.Pose.position;float best=float.MaxValue;
+                void Try(float t,System.Func<Vector3,bool> inside){if(t>0&&t<best&&inside(o+d*t))best=t;}
+                if(d.y<0)Try((0-o.y)/d.y,p=>true);                                                            // floor
+                Try((1-o.z)/d.z,p=>true);                                                                       // wall
+                Try((.5f-o.z)/d.z,p=>Mathf.Abs(p.x)<=.25f&&p.y>=0&&p.y<=.5f);                                 // box front
+                if(d.y<0)Try((.5f-o.y)/d.y,p=>Mathf.Abs(p.x)<=.25f&&p.z>=.5f&&p.z<=1);                       // box top
+                if(d.x!=0){Try((.25f-o.x)/d.x,p=>p.y>=0&&p.y<=.5f&&p.z>=.5f&&p.z<=1);Try((-.25f-o.x)/d.x,p=>p.y>=0&&p.y<=.5f&&p.z>=.5f&&p.z<=1);}
+                f.Values[y*size+x]=best<float.MaxValue?best:0;
+            }
+            return f;
+        }
+
+        [Test] public void TheDepthImageSeparatesTheBoxFromWallAndFloor()
+        {
+            var f=Render();var grid=DepthSelection.PointGrid(f);var cloud=grid.Where(p=>!float.IsNaN(p.x)).ToList();var tap=new Vector3(0,.3f,.5f);
+            float floor=DepthSelection.FloorHeight(cloud,tap);var walls=DepthSelection.Walls(cloud,floor);
+            var points=DepthSelection.SegmentImage(f,grid,tap,floor,walls);
+            Assert.That(points.Count,Is.GreaterThan(30));
+            Assert.That(points.All(p=>Mathf.Abs(p.x)<=.27f&&p.z<=1.01f&&p.y>=floor),Is.True,"only the box");
+            var box=DepthSelection.FitBox(points,floor,.08f,f.Pose.position);
+            Assert.That(box.Size.y,Is.EqualTo(.5f+.08f).Within(.06f),"from the floor to the top plus margin");
+            Assert.That(box.Contains(new Vector3(0,.25f,.7f)),Is.True,"deepened away from the viewer to hold the unseen back");Assert.That(box.Contains(new Vector3(.6f,.25f,.7f)),Is.False);
+        }
+
+        [Test] public void FitBoxFollowsTheObjectsDirection()
+        {
+            // A 1.2 m long, 0.2 m deep bench turned 30 degrees (Unity yaw): the box must be long along the bench.
+            var q=Quaternion.Euler(0,30,0);var points=new List<Vector3>();
+            for(float a=-.6f;a<=.6f;a+=.02f)for(float b=-.1f;b<=.1f;b+=.02f)for(float y=.05f;y<=.45f;y+=.05f)points.Add(q*new Vector3(a,0,b)+Vector3.up*y);
+            var box=DepthSelection.FitBox(points,0,0);
+            Assert.That(box.Size.x,Is.EqualTo(1.2f).Within(.05f));Assert.That(box.Size.z,Is.EqualTo(.2f).Within(.05f));
+            Assert.That(box.Contains(q*new Vector3(.55f,0,0)+Vector3.up*.2f),Is.True);Assert.That(box.Contains(q*new Vector3(0,0,.3f)+Vector3.up*.2f),Is.False);
+        }
+
+        [Test] public void TheLimitBoxKeepsNeighboursOutAndScalesOnTheFloor()
+        {
+            var box=new DepthSelection.Box{Center=new Vector3(0,.3f,0),Size=new Vector3(.6f,.6f,.6f)};
+            var points=new List<Vector3>();for(float x=-.25f;x<=.9f;x+=.01f)for(float y=.05f;y<=.5f;y+=.01f)points.Add(new Vector3(x,y,0));
+            var cells=DepthSelection.Cells(points,box,new[]{new Vector3(0,.3f,0)});
+            Assert.That(DepthSelection.Extent(cells).max.x,Is.LessThan(.33f),"a touching neighbour outside the box stays out");
+            var larger=box.Scaled(2,0);
+            Assert.That(larger.Center.y-larger.Size.y*.5f,Is.EqualTo(0).Within(1e-4f),"still standing on the floor");
+            Assert.That(DepthSelection.Extent(DepthSelection.Cells(points,larger,new[]{new Vector3(0,.3f,0)})).max.x,Is.GreaterThan(.55f));
+            Assert.That(DepthSelection.Faces(new HashSet<Vector3Int>{Vector3Int.zero,Vector3Int.right},.45f).Count,Is.EqualTo(72),"small cubes keep all faces");
+        }
+
         [Test] public void OneCellHasSixFacesTwoCellsShareOne()
         {
             Assert.That(DepthSelection.Faces(new HashSet<Vector3Int>{Vector3Int.zero}).Count,Is.EqualTo(36));

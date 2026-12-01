@@ -43,9 +43,19 @@ namespace TwinInspector
             settings = config; root = twin; viewer = camera; material = sharedMaterial;
             softMaterial=new Material(sharedMaterial) { name="Twin Lens soft shell" }; softMaterial.SetFloat("_SoftReveal",1); softMaterial.SetFloat("_ZWrite",0);
             edgeMaterial=Resources.Load<DesignTokens>("DesignTokens").EdgeMaterial;
-            DataRoot = TwinPaths.Resolve(config, space);
-            Manifest = JsonConvert.DeserializeObject<TwinManifest>(await TwinPaths.ReadTextAsync(DataRoot, "manifest.json", lifetime.Token));
-            Manifest.Validate(space.scan);
+            if (space.IsNone)
+            {
+                // No twin: an empty manifest, so every service still starts and nothing is loaded.
+                DataRoot = TwinPaths.ExternalRoot(space);
+                Manifest = new TwinManifest { schema = "twin-manifest/1", scan = space.scan, demo = true, origin_world = new float[3], datum_z = 0,
+                    region = new TwinManifest.Region { name = "none", min = new[] { -1f, -1f, -1f }, max = new[] { 1f, 1f, 1f } }, tiles = new List<TwinManifest.Tile>() };
+            }
+            else
+            {
+                DataRoot = TwinPaths.Resolve(config, space);
+                Manifest = JsonConvert.DeserializeObject<TwinManifest>(await TwinPaths.ReadTextAsync(DataRoot, "manifest.json", lifetime.Token));
+                Manifest.Validate(space.scan);
+            }
             root.Initialize(Manifest.origin_world);
             visuals = new GameObject("Twin visuals").transform; visuals.SetParent(root.transform, false);
             collisions = new GameObject("LOD2 inspection surfaces").transform; collisions.SetParent(root.transform, false);

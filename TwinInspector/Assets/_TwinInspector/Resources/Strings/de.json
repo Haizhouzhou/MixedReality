@@ -280,5 +280,10 @@
   "text.realityViews0": "Aus {0} Ansicht(en) erfasst. Zur Ergänzung an eine andere Seite gehen und kurz stehen bleiben (optional), oder bestätigen.",
   "text.realityDepthOnly": "Realitätsmodus: nur Tiefe des Headsets, nicht der Zwilling.",
   "toast.depthUnavailable": "Keine Tiefe vom Headset",
-  "toast.realityTooLarge": "Das ist Teil einer Wand oder des Bodens; nur der Punkt wird markiert"
+  "toast.realityTooLarge": "Das ist Teil einer Wand oder des Bodens; nur der Punkt wird markiert",
+  "button.boxSmaller": "Bereich −",
+  "button.boxLarger": "Bereich +",
+  "text.realityBox": "Die Linien zeigen den Auswahlbereich: Bereich +, wenn ein Teil des Objekts außerhalb liegt, Bereich −, wenn etwas anderes mit drin ist.",
+  "text.skipNoTwin": "Überspringen: kein Zwilling, nur Realitätsmodus",
+  "toast.noTwinLoaded": "Kein Zwilling geladen: Realitätsmodus"
 }

@@ -280,5 +280,10 @@
   "text.realityViews0": "已从 {0} 个角度看到。换个位置停一下会继续加入，也可以直接确认。",
   "text.realityDepthOnly": "现实模式：只用深度选择",
   "toast.depthUnavailable": "头显没有深度数据",
-  "toast.realityTooLarge": "这是墙或地面的一部分，只标注这个点"
+  "toast.realityTooLarge": "这是墙或地面的一部分，只标注这个点",
+  "button.boxSmaller": "区域 −",
+  "button.boxLarger": "区域 +",
+  "text.realityBox": "线是选择区域：物体有部分在外面就点 区域 +，选到别的物体就点 区域 −。",
+  "text.skipNoTwin": "跳过：不加载模型，只用现实模式",
+  "toast.noTwinLoaded": "没有加载模型：现实模式"
 }

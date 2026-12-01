@@ -44,6 +44,14 @@ namespace TwinInspector.Tests
             foreach (var space in catalog.spaces) Assert.That(space.Storage, Is.EqualTo(space.id));
         }
 
+        [Test] public void SkipMeansNoTwinWithItsOwnStorage()
+        {
+            var catalog = Packaged();
+            Assert.That(TwinSpace.None.IsNone, Is.True);
+            Assert.That(catalog.Find(TwinSpace.None.id), Is.Null, "not offered in the list");
+            CollectionAssert.DoesNotContain(catalog.spaces.ConvertAll(space => space.Storage), TwinSpace.None.Storage);
+        }
+
         [Test] public void DefaultSkipsSpacesWithoutData()
         {
             var catalog = Packaged();

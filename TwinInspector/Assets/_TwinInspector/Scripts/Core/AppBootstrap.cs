@@ -159,7 +159,8 @@ namespace TwinInspector
                 DevLog.Write("Ready: "+Status);
                 // Without a persistent anchor the saved pose is only right when the app starts where it was aligned:
                 // align from the room itself instead. Continue here already carried the pose across its restart.
-                if (settings.AutoAlignAtStart && !Application.isEditor && !Anchors.PersistentRestored && SceneSource != null)
+                if (Space.IsNone) { Style.SetMode(ViewMode.Passthrough); UI.Notify(L.Get("toast.noTwinLoaded")); }
+                else if (settings.AutoAlignAtStart && !Application.isEditor && !Anchors.PersistentRestored && SceneSource != null)
                 { AutoAlign.BeginAutomatic(); UI.Show("auto"); UI.Notify(L.Get("toast.autoAlignAtStart")); }
                 DevLog.Write("Tracking space: "+TrackingSpace.Describe());
             }
@@ -209,6 +210,8 @@ namespace TwinInspector
         public void ChooseSpace(string id)
         {
             if (spaceChoice == null || Spaces == null) return;
+            // Skip (null) loads no twin; an unusable choice still falls back to the default space.
+            if (id == null) { spaceChoice.TrySetResult(TwinSpace.None); return; }
             var space = Spaces.Find(id);
             bool usable(TwinSpace s) => TwinPaths.Available(settings, s);
             spaceChoice.TrySetResult(space != null && usable(space) ? space : Spaces.Default(settings.DefaultSpace, usable));
