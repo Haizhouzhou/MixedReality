@@ -41,21 +41,17 @@ namespace TwinInspector
 
         /// <summary>Start waiting for a pinch on an object. The panel stays open (it sits beside the view) so Cancel is at hand.</summary>
         public void Begin(){if(Current==State.Processing)return;pendingRegion=null;ClearReality();app.Volume?.ShowSelected();app.Placer.Active=false;Set(State.Waiting);}
-        public void Cancel(){operation?.Cancel();pendingRegion=null;ClearReality();app.Depth?.End();app.Volume?.ShowSelected();Set(State.Idle);}
+        public void Cancel(){operation?.Cancel();pendingRegion=null;ClearReality();app.Volume?.ShowSelected();Set(State.Idle);}
 
         void LateUpdate()
         {
             if(!app||!app.Ready||!app.Input)return;
+            UpdatePointer();
             if(Current==State.Review&&RealityMode){RealityLateUpdate();return;}
             if(Current!=State.Waiting)return;
             var input=app.Input;
             if(!input.Pressed||input.OverUI)return;
-            if(app.Style.Mode==ViewMode.Passthrough&&app.Depth&&app.Depth.Available)
-            {
-                if(!input.ConsumePress())return;
-                eye=app.Viewer.transform.position;eyeRotation=app.Viewer.transform.rotation;aim=input.Aim;
-                _=ProcessReality();return;
-            }
+            if(RealityAvailable){if(input.ConsumePress())PinchReality();return;}
             if(!input.HasBuildingHit){if(input.ConsumePress())Notify("toast.pointAtAVisibleTwinSurface");return;}
             if(!input.ConsumePress())return;
             eye=app.Viewer.transform.position;eyeRotation=app.Viewer.transform.rotation;tapPoint=input.BuildingHit.point;
@@ -234,7 +230,7 @@ namespace TwinInspector
         void Set(State state){Current=state;Changed?.Invoke();}
         void OnDestroy()
         {
-            operation?.Cancel();ClearReality();
+            operation?.Cancel();ClearReality();DestroyPointer();
             if(Current!=State.Processing){runner?.Dispose();runner=null;}else _=DisposeWhenIdle();
         }
         async Task DisposeWhenIdle(){while(Current==State.Processing)await Task.Yield();runner?.Dispose();runner=null;}

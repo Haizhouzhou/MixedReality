@@ -313,6 +313,55 @@ namespace TwinInspector
             return tris;
         }
 
+        /// <summary>The object SAM outlined in a render of the scene mesh: points that project inside the mask (logit ≥
+        /// `logit`, within `window`, 1024 px image) at a plausible view depth, grouped into 3 cm cells (2+ points) and kept
+        /// when connected to a seed's cell. Unlike a box, it follows the object's own outline, so another object standing in
+        /// the same area stays out (device test, Dec 1).</summary>
+        public static HashSet<Vector3Int> MaskCells(IReadOnlyList<Vector3> points,Matrix4x4 worldToClip,float[] mask,Rect window,float near,float far,IEnumerable<Vector3> seeds,float logit=-1f)
+        {
+            var counts=new Dictionary<Vector3Int,int>();
+            foreach(var p in points)
+            {
+                if(!ObjectSelection.Project(worldToClip,p,out var pixel,out float depth)||depth<near||depth>far||!window.Contains(pixel))continue;
+                if(mask!=null&&PickGeometry.Bilinear(mask,256,256,pixel.x/4-.5f,pixel.y/4-.5f)<logit)continue;
+                var c=Cell(p);counts[c]=counts.TryGetValue(c,out int n)?n+1:1;
+            }
+            var occupied=new HashSet<Vector3Int>();foreach(var pair in counts)if(pair.Value>=2)occupied.Add(pair.Key);
+            var result=new HashSet<Vector3Int>();var queue=new Queue<Vector3Int>();
+            foreach(var s in seeds)
+            {
+                var c=Cell(s);
+                // A seed may sit in a neighbouring cell of the sampled surface.
+                for(int dz=-1;dz<=1;dz++)for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){var n=c+new Vector3Int(dx,dy,dz);if(occupied.Contains(n)&&result.Add(n))queue.Enqueue(n);}
+            }
+            while(queue.Count>0)
+            {
+                var c=queue.Dequeue();
+                for(int dz=-1;dz<=1;dz++)for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)
+                {var n=c+new Vector3Int(dx,dy,dz);if(occupied.Contains(n)&&result.Add(n))queue.Enqueue(n);}
+            }
+            return result;
+        }
+
+        /// <summary>Points spread over scene-mesh triangles (world space) whose centroid is within `radius` of `centre`, about
+        /// `step` apart, at most `max`. The headset's scene mesh is placed by the system and stays aligned with the room;
+        /// reading the depth image ourselves was 37 cm off on the headset (Dec 1), so Reality selection works on the mesh.</summary>
+        public static List<Vector3> SampleMesh(IEnumerable<(Vector3[] vertices,int[] triangles)> meshes,Vector3 centre,float radius,float step=.02f,int max=400000)
+        {
+            var points=new List<Vector3>();float r2=radius*radius;
+            foreach(var (v,t) in meshes)
+            {
+                if(v==null||t==null)continue;
+                for(int i=0;i+2<t.Length;i+=3)
+                {
+                    var a=v[t[i]];var b=v[t[i+1]];var c=v[t[i+2]];var m=(a+b+c)/3;if((m-centre).sqrMagnitude>r2)continue;
+                    float edge=Mathf.Max((b-a).magnitude,Mathf.Max((c-b).magnitude,(a-c).magnitude));int n=Mathf.Clamp(Mathf.CeilToInt(edge/step),1,60);
+                    for(int u=0;u<=n;u++)for(int w=0;u+w<=n;w++){points.Add(a+(b-a)*(u/(float)n)+(c-a)*(w/(float)n));if(points.Count>=max)return points;}
+                }
+            }
+            return points;
+        }
+
         /// <summary>Median |depth along ray − scene-mesh hit| of a convention: lower is better.</summary>
         public static float Score(IReadOnlyList<float> predicted,IReadOnlyList<float> measured)
         {

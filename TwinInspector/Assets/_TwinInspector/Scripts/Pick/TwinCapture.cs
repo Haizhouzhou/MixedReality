@@ -14,11 +14,11 @@ namespace TwinInspector
         RenderTexture target;
         public Vector2 Prompt {get;private set;}
         /// <summary>A capture from a fixed eye pose and field of view, for Select object (the loop is drawn in this frame).</summary>
-        public TwinCapture(Vector3 eye,Quaternion rotation,float fieldOfView)
+        public TwinCapture(Vector3 eye,Quaternion rotation,float fieldOfView,int cullingMask=1<<11)
         {
             Camera=new GameObject("SAM twin capture").AddComponent<Camera>();Camera.enabled=false;
             Camera.transform.SetPositionAndRotation(eye,rotation);
-            Camera.fieldOfView=fieldOfView;Camera.aspect=1;Camera.nearClipPlane=.05f;Camera.farClipPlane=80;Camera.cullingMask=1<<11;
+            Camera.fieldOfView=fieldOfView;Camera.aspect=1;Camera.nearClipPlane=.05f;Camera.farClipPlane=80;Camera.cullingMask=cullingMask;
             Camera.clearFlags=CameraClearFlags.SolidColor;Camera.backgroundColor=new Color(.949f,.945f,.925f);Camera.allowHDR=false;Camera.allowMSAA=false;
             target=new RenderTexture(1024,1024,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);target.Create();
         }

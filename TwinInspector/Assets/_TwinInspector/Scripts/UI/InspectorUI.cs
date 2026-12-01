@@ -368,10 +368,15 @@ namespace TwinInspector
             {
                 // Reality mode: walking to another side is optional (objects often stand against a wall); Confirm when enough.
                 panel.Header(L.Get("page.annotate.label"),L.Get("page.select.found"),selector.LastSummary);
-                panel.Text(L.Format("text.realityViews0",selector.Views),24,104,432,56,16);
-                panel.Text(L.Get("text.realityBox"),24,150,432,32,DesignTokens.Label);
-                panel.Button(L.Get("button.boxSmaller"),24,184,208,()=>selector.ScaleBox(1/1.2f));
-                panel.Button(L.Get("button.boxLarger"),248,184,208,()=>selector.ScaleBox(1.2f));
+                // SAM outline: no box; the fallback without SAM models keeps the adjustable box.
+                bool boxed=selector.LimitBox!=null;
+                panel.Text(L.Format(boxed?"text.realityViews0":"text.realityViewsSam0",selector.Views),24,104,432,56,16);
+                if(boxed)
+                {
+                    panel.Text(L.Get("text.realityBox"),24,150,432,32,DesignTokens.Label);
+                    panel.Button(L.Get("button.boxSmaller"),24,184,208,()=>selector.ScaleBox(1/1.2f));
+                    panel.Button(L.Get("button.boxLarger"),248,184,208,()=>selector.ScaleBox(1.2f));
+                }
                 panel.Button(L.Get("button.redraw"),24,248,144,selector.Begin);
                 panel.Button(L.Get("button.cancel"),168,248,144,()=>Show("annotate"));
                 panel.Button(L.Get("button.confirm"),312,248,144,selector.Confirm,true);
@@ -397,7 +402,7 @@ namespace TwinInspector
             bool busyNow=selector.Current==ObjectSelector.State.Processing;
             panel.Header(L.Get("page.annotate.label"),L.Get("button.selectObject"));
             panel.Text(L.Get(busyNow?"text.selectBusy":"text.selectHint"),24,104,432,80);
-            bool depthMode=app.Style.Mode==ViewMode.Passthrough&&app.Depth&&app.Depth.Available;
+            bool depthMode=app.Style.Mode==ViewMode.Passthrough&&app.SceneSource!=null;
             if(!busyNow&&depthMode) panel.Text(L.Get("text.realityDepthOnly"),24,192,432,40,DesignTokens.Label);
             else if(!busyNow&&!selector.SamAvailable) panel.Text(L.Get("text.selectNoSam"),24,192,432,40,DesignTokens.Label);
             panel.Button(L.Get("button.cancel"),24,248,432,()=>Show("annotate"));
@@ -465,8 +470,9 @@ namespace TwinInspector
             panel.Button(L.Get("button.sceneProbe"),24,192,144,()=>app.Probes.SceneProbe(),true);
             panel.Button(L.Get("button.depthProbe"),168,192,144,()=>app.Probes.DepthProbe());
             panel.Button(L.Get("button.cameraProbe"),312,192,144,()=>app.Probes.CameraProbe());
-            panel.Button(L.Get("button.performance"),24,248,208,() => Show("performance"));
-            panel.Button(L.Get("button.back"),248,248,208,() => Show("setup"));
+            panel.Button(L.Get("button.performance"),24,248,144,() => Show("performance"));
+            panel.Button(L.Get(app.Calibration&&app.Calibration.Running?"button.calibrateStop":"button.calibrateCamera"),168,248,144,()=>{app.Calibration.Toggle();Render();},app.Calibration&&app.Calibration.Running);
+            panel.Button(L.Get("button.back"),312,248,144,() => Show("setup"));
         }
         /// <summary>Runtime performance switches (see RuntimeTuning); every change is logged and the 10 s metrics line names the active set.</summary>
         void PerformancePage()
@@ -482,7 +488,7 @@ namespace TwinInspector
             panel.Button(L.Get("button.reset"),168,248,144,()=>{RuntimeTuning.Reset();Render();});
             panel.Button(L.Get("button.back"),312,248,144,() => Show("diagnostics"));
         }
-        string DiagnosticsReadout=>app.Performance.Readout+(string.IsNullOrEmpty(app.Probes.Status)?"":"\n"+app.Probes.Status);
+        string DiagnosticsReadout=>app.Performance.Readout+(string.IsNullOrEmpty(app.Probes.Status)?"":"\n"+app.Probes.Status)+(app.Calibration==null||string.IsNullOrEmpty(app.Calibration.Status)?"":"\n"+app.Calibration.Status);
         void LanguagePage()
         {
             panel.Header(L.Get("page.setup.label"),L.Get("button.language"));

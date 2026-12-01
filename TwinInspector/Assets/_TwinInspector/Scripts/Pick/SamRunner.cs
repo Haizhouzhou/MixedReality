@@ -23,6 +23,35 @@ namespace TwinInspector
         /// best-scored level is often only a part (one seat segment of the CAB Cray in the export check, score 0.98, against
         /// 0.87 for the whole machine), so take the largest level that SAM still scores well and that is not the background
         /// (over 35 % of the image).</summary>
+        /// <summary>Reality mode: the scene mesh render has no texture, so the large levels run into the floor or the bed
+        /// the object stands on (device test Dec 1: the whole floor and bed, about 40 % of the image). There the smallest
+        /// well-scored level that is not a speck is the object.</summary>
+        public bool PreferSmallest;
+        /// <summary>Prompt points (1024 px, top-left origin) the chosen mask must contain: the smallest well-scored level
+        /// holding at least 80 % of them. Used when another view re-finds an object from several of its known points.</summary>
+        public Vector2[] MustCover;
+        public static int ChooseCoveringMask(float[] all,int[] areas,float[] scores,Vector2[] points)
+        {
+            if(areas.Length<4||points==null||points.Length==0)return ChooseMask(areas,scores);
+            int choice=-1;
+            for(int i=1;i<4;i++)
+            {
+                if(scores[i]<MinScore||areas[i]>MaxAreaFraction*256*256)continue;
+                int inside=0;foreach(var p in points){int x=Mathf.Clamp((int)(p.x/4),0,255),y=Mathf.Clamp((int)(p.y/4),0,255);if(all[i*256*256+y*256+x]>0)inside++;}
+                if(inside>=.8f*points.Length&&(choice<0||areas[i]<areas[choice]))choice=i;
+            }
+            return choice<0?ChooseMask(areas,scores):choice;
+        }
+        public const float MinAreaFraction=.002f, SmallestMaxAreaFraction=.2f;
+        public static int ChooseSmallestMask(int[] areas,float[] scores)
+        {
+            if(areas.Length<4)return 0;
+            int choice=-1;
+            for(int i=1;i<4;i++)if(scores[i]>=MinScore&&areas[i]>=MinAreaFraction*256*256&&areas[i]<=SmallestMaxAreaFraction*256*256&&(choice<0||areas[i]<areas[choice]))choice=i;
+            if(choice>=0)return choice;
+            for(int i=1;i<4;i++)if(areas[i]>=MinAreaFraction*256*256&&(choice<0||areas[i]<areas[choice]))choice=i;
+            return choice<0?0:choice;
+        }
         public static int ChooseMask(int[] areas,float[] scores)
         {
             if(areas.Length<4)return 0;
@@ -94,7 +123,7 @@ namespace TwinInspector
                         var all=cpu.DownloadToArray();int count=all.Length/(256*256);LastScores=scoreCpu.DownloadToArray();
                         if(count<=1){LastChoice=0;return all;}
                         var areas=new int[count];for(int m=0;m<count;m++)for(int p=0;p<256*256;p++)if(all[m*256*256+p]>0)areas[m]++;
-                        LastChoice=ChooseMask(areas,LastScores);
+                        LastChoice=MustCover!=null?ChooseCoveringMask(all,areas,LastScores,MustCover):PreferSmallest?ChooseSmallestMask(areas,LastScores):ChooseMask(areas,LastScores);
                         var chosen=new float[256*256];Array.Copy(all,LastChoice*256*256,chosen,0,chosen.Length);return chosen;
                     }
                 }

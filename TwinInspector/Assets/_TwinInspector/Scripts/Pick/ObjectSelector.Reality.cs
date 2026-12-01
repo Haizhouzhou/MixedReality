@@ -6,137 +6,325 @@ using UnityEngine;
 
 namespace TwinInspector
 {
-    /// <summary>Reality-mode Select object from headset depth only (no twin, no camera image; the colour cameras need a
-    /// calibration first). First the object is found in the depth image itself: from the pinched pixel, neighbouring pixels
-    /// join while their 3D points stay close, so the depth jump to the wall behind or to the next object ends it; floor and
-    /// walls never join. Its points give an upright limit box. Later views (step aside, pause) add only points inside the
-    /// box, and Larger/Smaller rescale the box and recompute from every point gathered so far. Growing 3 cm cells in 3D
-    /// alone took in everything near a chair (device test, Dec 1).</summary>
+    /// <summary>Reality-mode Select object on the headset's scene mesh, independent of the twin.
+    ///
+    /// Device test (Dec 1): the earlier depth-image version placed its points 37 cm off (median against the scene mesh), its
+    /// dot was XRI's hit rather than the ray it selected with, and a failed pinch left a hidden review page that swallowed
+    /// every later pinch. Now: (1) while waiting, the hand ray is cast against the scene mesh every frame and its hit is drawn
+    /// as a dot with a line from the hand: exactly the point a pinch will use; (2) a pinch samples the scene mesh around that
+    /// point, removes floor and walls, takes the 3 cm cells connected to it and fits an upright limit box (Area + / −);
+    /// (3) until Confirm, the selection is recomputed inside the box once a second, so it fills in as the headset meshes
+    /// more of the object while you look and walk around; (4) a failed pinch says why and keeps waiting.</summary>
     public sealed partial class ObjectSelector
     {
         public bool RealityMode {get;private set;}
         public bool Confirmed {get;private set;}
         public int Views {get;private set;}
         public DepthSelection.Box LimitBox {get;private set;}
-        Ray aim;HashSet<Vector3Int> cells;float floorY;List<Plane> walls;
-        readonly List<Vector3> gathered=new List<Vector3>();List<Vector3> objectSeeds;
-        Vector3 captureHead,lastHead;Quaternion captureRotation;float stillSince;bool growing;
-        RegionPatch cubes;LineRenderer boxLines;
-        /// <summary>A new view is taken after 35 cm or 20 degrees of head movement, once the head has been still for 0.4 s
-        /// (depth then matches the tracked pose).</summary>
-        public const float NewViewMetres=.35f, NewViewDegrees=20, StillSeconds=.4f, StillSpeed=.15f;
-        /// <summary>Points kept for rescaling the box: within this distance of the pinch, at most MaxGathered.</summary>
-        const float GatherRadius=2.5f;const int MaxGathered=300000, MaxShownCells=3500;
+        /// <summary>The scene-mesh point the hand ray meets right now (Reality mode, waiting), if any.</summary>
+        public bool PointerValid {get;private set;}
+        public Vector3 PointerPoint {get;private set;}
+        Ray aim;HashSet<Vector3Int> cells;float floorY;List<Plane> walls;List<Vector3> seedsForCells;
+        float nextRefresh;bool refreshing;
+        // SAM on a render of the scene mesh (when the models are present): the object's own outline instead of a box.
+        Material sceneShade;readonly List<(MeshRenderer renderer,Material material,bool enabled)> swapped=new List<(MeshRenderer,Material,bool)>();
+        Vector3 captureHead,lastHead;Quaternion captureRotation;float stillSince;
+        // Each extra view runs the SAM encoder (about 1.2 s of GPU) and stalled the passthrough when views came every
+        // 2 s (device test Dec 1, worst frames 500 ms): at most one per 3 s, only after a real move, and none once the
+        // object stops growing.
+        public const float NewViewMetres=.5f, NewViewDegrees=30, StillSeconds=.5f, StillSpeed=.15f, ViewSeconds=3;
+        public const int MaxViews=8;
+        float nextViewAt;int smallGains;
+        RegionPatch cubes;LineRenderer boxLines,pointerLine;Transform pointerDot;Material pointerMaterial;
+        const float SampleRadius=2.5f, RefreshSeconds=1f;const int MaxShownCells=3500;
+        const int SceneMask=1<<9;
 
-        async Task ProcessReality()
+        bool RealityAvailable=>app.Style.Mode==ViewMode.Passthrough&&app.SceneSource!=null;
+
+        /// <summary>Every frame while waiting in Reality mode: hand ray against the scene mesh, drawn as line and dot.</summary>
+        void UpdatePointer()
         {
-            RealityMode=true;Confirmed=false;PointOnly=false;Views=0;gathered.Clear();Set(State.Processing);
-            operation=new System.Threading.CancellationTokenSource();operation.CancelAfter(TimeSpan.FromSeconds(20));var token=operation.Token;
-            var clock=System.Diagnostics.Stopwatch.StartNew();string outcome="failed";int objectPoints=0;
+            bool active=Current==State.Waiting&&RealityAvailable&&app.Input.Valid&&!app.Input.OverUI;
+            PointerValid=false;
+            if(active&&Physics.Raycast(app.Input.Aim,out var hit,8,SceneMask,QueryTriggerInteraction.Ignore)){PointerValid=true;PointerPoint=hit.point;}
+            EnsurePointerVisuals();
+            pointerLine.enabled=active;pointerDot.gameObject.SetActive(active&&PointerValid);
+            if(!active)return;
+            var start=app.Input.Aim.origin;var end=PointerValid?PointerPoint:app.Input.Aim.GetPoint(1.5f);
+            pointerLine.SetPosition(0,start);pointerLine.SetPosition(1,end);
+            if(PointerValid)
+            {
+                // 1.2 degrees across: visible at 3 m, small up close.
+                float size=AngularPresentation.Diameter(Vector3.Distance(app.Viewer.transform.position,PointerPoint),1.2f,.012f);
+                pointerDot.position=PointerPoint;pointerDot.localScale=Vector3.one*size;
+            }
+        }
+
+        void EnsurePointerVisuals()
+        {
+            if(pointerLine)return;
+            pointerMaterial=new Material(app.Tokens.InkMaterial);pointerMaterial.SetColor("_BaseColor",SelectionVolume.PendingTint);
+            pointerLine=new GameObject("Reality pointer ray").AddComponent<LineRenderer>();pointerLine.useWorldSpace=true;pointerLine.positionCount=2;
+            pointerLine.startWidth=.002f;pointerLine.endWidth=.004f;pointerLine.sharedMaterial=pointerMaterial;
+            pointerLine.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;pointerLine.receiveShadows=false;
+            var dot=GameObject.CreatePrimitive(PrimitiveType.Sphere);dot.name="Reality pointer dot";Destroy(dot.GetComponent<Collider>());
+            dot.GetComponent<MeshRenderer>().sharedMaterial=pointerMaterial;dot.GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            pointerDot=dot.transform;
+        }
+
+        /// <summary>A pinch in Reality mode while waiting.</summary>
+        void PinchReality()
+        {
+            if(!PointerValid){Notify("toast.realityPointAtMesh");return;}
+            eye=app.Viewer.transform.position;eyeRotation=app.Viewer.transform.rotation;aim=app.Input.Aim;
+            app.Feedback?.Confirm(true);_=ProcessReality(PointerPoint);
+        }
+
+        List<(Vector3[] vertices,int[] triangles)> MeshesNear(Vector3 centre,float radius)
+        {
+            var list=new List<(Vector3[],int[])>();
+            foreach(var chunk in app.SceneSource.Chunks)
+            {
+                var g=chunk.Snapshot;if(g==null)continue;
+                var b=chunk.Bounds;b.Expand(radius*2);if(!b.Contains(centre))continue;
+                list.Add((g.Vertices,g.Triangles));
+            }
+            return list;
+        }
+
+        async Task ProcessReality(Vector3 tap)
+        {
+            RealityMode=true;Confirmed=false;PointOnly=false;Views=0;LimitBox=null;walls=null;cells=null;Set(State.Processing);
+            tapPoint=tap;tapNormal=-aim.direction;
+            var clock=System.Diagnostics.Stopwatch.StartNew();string outcome="failed";int pointCount=0;
             try
             {
-                var frame=await app.Depth.CaptureAsync(token);
-                if(frame==null){outcome="no depth";Notify("toast.depthUnavailable");return;}
-                var grid=await Task.Run(()=>DepthSelection.PointGrid(frame),token);
-                var cloud=new List<Vector3>(grid.Length/4);for(int y=0;y<frame.Height;y+=2)for(int x=0;x<frame.Width;x+=2){var p=grid[y*frame.Width+x];if(!float.IsNaN(p.x))cloud.Add(p);}
-                Vector3 tap;
-                if(!DepthSelection.PickAlongRay(cloud,aim,.04f,out tap))
+                if(SamAvailable)
                 {
-                    if(!Physics.Raycast(aim,out var meshHit,10,1<<9,QueryTriggerInteraction.Ignore)){outcome="nothing pointed at";Notify("toast.noObjectFound");return;}
-                    tap=meshHit.point;
+                    var segment=await SamSegment(eye,tap,null,null,destroyCancellationToken);
+                    pointCount=segment.points;floorY=segment.floor;walls=segment.walls;cells=segment.cells;LimitBox=null;
+                    if(cells.Count<4){outcome="no object (sam)";Notify("toast.realityNoObject");return;}
+                    Views=1;captureHead=app.Viewer.transform.position;captureRotation=app.Viewer.transform.rotation;nextViewAt=Time.unscaledTime+ViewSeconds;smallGains=0;
+                    ShowCubes();Summarise();outcome="selected (sam)";Set(State.Review);return;
                 }
-                tapPoint=tap;tapNormal=-aim.direction;
-                var found=await Task.Run(()=>
+                var meshes=MeshesNear(tap,SampleRadius);var viewer=eye;
+                var result=await Task.Run(()=>
                 {
-                    float floor=DepthSelection.FloorHeight(cloud,tap);
-                    var near=cloud.Where(p=>(p-tap).sqrMagnitude<9).ToList();
-                    var w=DepthSelection.Walls(near,floor);
-                    return (floor,w,DepthSelection.SegmentImage(frame,grid,tap,floor,w));
-                },token);
-                floorY=found.floor;walls=found.w;var points=found.Item3;objectPoints=points.Count;
-                if(points.Count<30){outcome="no object, point";ReviewPoint();return;}
-                LimitBox=DepthSelection.FitBox(points,floorY,.08f,frame.Pose.position);
-                if(Mathf.Max(LimitBox.Size.x,Mathf.Max(LimitBox.Size.y,LimitBox.Size.z))>DepthSelection.MaxExtent)
-                {outcome="too large (wall or floor), point";Notify("toast.realityTooLarge");ReviewPoint();return;}
-                objectSeeds=points;Gather(grid);
-                await Recompute(token);
-                Views=1;captureHead=app.Viewer.transform.position;captureRotation=app.Viewer.transform.rotation;
-                outcome="selected";Set(State.Review);
+                    var points=DepthSelection.SampleMesh(meshes,tap,SampleRadius);
+                    float floor=DepthSelection.FloorHeight(points,tap);
+                    var w=DepthSelection.Walls(points.Where(p=>(p-tap).sqrMagnitude<9).ToList(),floor);
+                    var found=DepthSelection.Object(points,tap,floor,w);
+                    DepthSelection.Box box=null;bool fallback=false;
+                    if(found.Count>=4)
+                    {
+                        box=DepthSelection.FitBox(found.Select(DepthSelection.Centre).ToList(),floor,.08f,viewer);
+                        if(Mathf.Max(box.Size.x,Mathf.Max(box.Size.y,box.Size.z))>DepthSelection.MaxExtent)box=null;
+                    }
+                    if(box==null)
+                    {
+                        // Connected to too much (a sofa against a shelf, a table touching the wall): start from a 1 m box on
+                        // the floor around the point; Area + / − adjusts it.
+                        float bottom=float.IsNegativeInfinity(floor)?tap.y-.5f:floor;float top=Mathf.Max(tap.y+.3f,bottom+.5f);
+                        box=new DepthSelection.Box{Center=new Vector3(tap.x,(bottom+top)*.5f,tap.z),Yaw=0,Size=new Vector3(1,top-bottom,1)};fallback=true;
+                    }
+                    var inBox=DepthSelection.Cells(points.Where(p=>p.y>=floor+.03f&&!w.Any(pl=>Mathf.Abs(pl.GetDistanceToPoint(p))<.025f)).ToList(),box,new[]{tap});
+                    return (points.Count,floor,w,box,inBox,fallback);
+                });
+                pointCount=result.Item1;floorY=result.floor;walls=result.w;LimitBox=result.box;cells=result.inBox;
+                if(cells.Count<4){outcome="no object";Notify("toast.realityNoObject");return;}
+                seedsForCells=cells.Select(DepthSelection.Centre).ToList();seedsForCells.Add(tap);
+                if(result.fallback)Notify("toast.realityAdjustArea");
+                Views=1;nextRefresh=Time.unscaledTime+RefreshSeconds;ShowCubes();Summarise();
+                outcome=result.fallback?"selected (default box)":"selected";Set(State.Review);
             }
-            catch(OperationCanceledException){outcome="cancelled";}
-            catch(Exception error){DevLog.Write("Reality select failed: "+error);Notify("toast.noObjectFound");}
+            catch(Exception error){DevLog.Write("Reality select failed: "+error);Notify("toast.realityNoObject");}
             finally
             {
-                DevLog.Write(FormattableString.Invariant($"Reality select result={outcome} object_points={objectPoints} cells={cells?.Count??0} box={(LimitBox==null?"-":$"{LimitBox.Size.x:F2}x{LimitBox.Size.z:F2}x{LimitBox.Size.y:F2}")} floor={floorY:F2} walls={walls?.Count??0} convention={app.Depth.LastConvention} total_ms={clock.Elapsed.TotalMilliseconds:F0}"));
-                operation?.Dispose();operation=null;
+                DevLog.Write(FormattableString.Invariant($"Reality select result={outcome} mesh_points={pointCount} cells={cells?.Count??0} box={(LimitBox==null?"-":$"{LimitBox.Size.x:F2}x{LimitBox.Size.z:F2}x{LimitBox.Size.y:F2}")} floor={floorY:F2} walls={walls?.Count??0} chunks={app.SceneSource?.Chunks.Count??0} total_ms={clock.Elapsed.TotalMilliseconds:F0}"));
                 if(Current==State.Processing)Set(State.Waiting);
             }
         }
 
-        /// <summary>Keeps usable points near the pinch from a frame (for later rescaling of the box).</summary>
-        void Gather(Vector3[] grid)
-        {
-            foreach(var p in grid)
-            {
-                if(gathered.Count>=MaxGathered)break;
-                if(float.IsNaN(p.x)||(p-tapPoint).sqrMagnitude>GatherRadius*GatherRadius||p.y<floorY+.03f)continue;
-                bool wall=false;foreach(var plane in walls)if(Mathf.Abs(plane.GetDistanceToPoint(p))<.025f){wall=true;break;}
-                if(!wall)gathered.Add(p);
-            }
-        }
-
-        /// <summary>Cells inside the box connected to the object found in the first image.</summary>
-        async Task Recompute(System.Threading.CancellationToken token)
-        {
-            var box=LimitBox;var points=gathered.ToArray();var seeds=objectSeeds;
-            cells=await Task.Run(()=>DepthSelection.Cells(points,box,seeds),token);
-            ShowCubes();Summarise();
-        }
-
-        /// <summary>Larger or smaller limit box (factor 1.2 or 1/1.2), then the cells are recomputed.</summary>
-        public void ScaleBox(float factor)
-        {
-            if(!RealityMode||LimitBox==null||Current!=State.Review||Confirmed||growing)return;
-            LimitBox=LimitBox.Scaled(factor,floorY);_=RescaleAsync();
-        }
-        async Task RescaleAsync()
-        {
-            growing=true;
-            try{await Recompute(destroyCancellationToken);DevLog.Write(FormattableString.Invariant($"Reality select box {LimitBox.Size.x:F2}x{LimitBox.Size.z:F2}x{LimitBox.Size.y:F2} cells={cells.Count}"));Changed?.Invoke();}
-            catch(OperationCanceledException){}
-            finally{growing=false;}
-        }
-
         void RealityLateUpdate()
         {
-            if(Confirmed||growing||cells==null)return;
-            var head=app.Viewer.transform;float dt=Mathf.Max(Time.unscaledDeltaTime,1e-4f);
-            float speed=(head.position-lastHead).magnitude/dt;lastHead=head.position;
-            if(speed>StillSpeed){stillSince=Time.unscaledTime;return;}
-            if(Time.unscaledTime-stillSince<StillSeconds)return;
-            bool moved=Vector3.Distance(head.position,captureHead)>NewViewMetres||Quaternion.Angle(head.rotation,captureRotation)>NewViewDegrees;
-            if(moved)_=AddView();
+            if(Confirmed||refreshing||cells==null)return;
+            if(LimitBox==null)
+            {
+                // SAM mode: a new view once the head has moved and paused (the render then matches the tracked pose).
+                var head=app.Viewer.transform;float dt=Mathf.Max(Time.unscaledDeltaTime,1e-4f);
+                float speed=(head.position-lastHead).magnitude/dt;lastHead=head.position;
+                if(speed>StillSpeed){stillSince=Time.unscaledTime;return;}
+                if(Time.unscaledTime-stillSince<StillSeconds||Time.unscaledTime<nextViewAt||Views>=MaxViews||smallGains>=2)return;
+                if(Vector3.Distance(head.position,captureHead)>NewViewMetres||Quaternion.Angle(head.rotation,captureRotation)>NewViewDegrees)_=AddSamView();
+                return;
+            }
+            if(Time.unscaledTime<nextRefresh)return;
+            nextRefresh=Time.unscaledTime+RefreshSeconds;_=Refresh();
         }
 
-        async Task AddView()
+        /// <summary>Re-segments the same object from the current viewpoint (prompt: a box around its known cells) and adds
+        /// the cells connected to it.</summary>
+        async Task AddSamView()
         {
-            growing=true;captureHead=app.Viewer.transform.position;captureRotation=app.Viewer.transform.rotation;
+            refreshing=true;captureHead=app.Viewer.transform.position;captureRotation=app.Viewer.transform.rotation;nextViewAt=Time.unscaledTime+ViewSeconds;
             try
             {
-                var frame=await app.Depth.CaptureAsync(destroyCancellationToken);
-                if(frame==null||cells==null||Confirmed)return;
-                var grid=await Task.Run(()=>DepthSelection.PointGrid(frame),destroyCancellationToken);
-                int before=cells.Count;Gather(grid);
-                // Seeds for the new view: the object's own points so far (its cells' centres).
-                objectSeeds=cells.Select(DepthSelection.Centre).ToList();
-                await Recompute(destroyCancellationToken);
-                if(cells.Count>before)Views++;
-                Changed?.Invoke();
-                DevLog.Write($"Reality select view added={cells.Count-before} cells={cells.Count} views={Views} gathered={gathered.Count}");
+                var known=cells.Select(DepthSelection.Centre).ToList();var centre=Vector3.zero;foreach(var p in known)centre+=p;centre/=known.Count;
+                var eyeNow=app.Viewer.transform.position;
+                // Prompt: a few known points the new view can see, spread out. (A box around the known cells kept SAM
+                // inside the part found first, so a half-selected object never grew; device test Dec 1.)
+                int stride=Mathf.Max(1,known.Count/500);
+                var visible=known.Where((p,i)=>i%stride==0).Where(p=>{var d=p-eyeNow;return Physics.Raycast(eyeNow,d.normalized,out var h,d.magnitude+.1f,SceneMask,QueryTriggerInteraction.Ignore)&&h.distance>d.magnitude-.06f;}).ToList();
+                if(visible.Count<3){DevLog.Write("Reality select sam view skipped: object not visible");return;}
+                var segment=await SamSegment(eyeNow,centre,Spread(visible,5,centre),known,destroyCancellationToken);
+                if(Confirmed||cells==null)return;
+                // A mask that ran into the floor or a neighbour would multiply the object: such a view is dropped.
+                var added=segment.cells.Where(c=>!cells.Contains(c)).ToList();
+                if(added.Count>Mathf.Max(3*cells.Count,300)){DevLog.Write($"Reality select sam view rejected added={added.Count} cells={cells.Count}");return;}
+                int before=cells.Count;cells.UnionWith(added);
+                if(cells.Count-before<.03f*before)smallGains++;else smallGains=0;
+                if(cells.Count>before){Views++;ShowCubes();Summarise();Changed?.Invoke();}
+                DevLog.Write($"Reality select sam view added={cells.Count-before} cells={cells.Count} views={Views}");
             }
             catch(OperationCanceledException){}
-            catch(Exception error){DevLog.Write("Reality select view failed: "+error.Message);}
-            finally{growing=false;}
+            catch(Exception error){DevLog.Write("Reality select sam view failed: "+error.Message);}
+            finally{refreshing=false;}
+        }
+
+        /// <summary>Up to `count` of the points, far apart (farthest-point order from the one nearest the centre).</summary>
+        static List<Vector3> Spread(List<Vector3> points,int count,Vector3 centre)
+        {
+            var chosen=new List<Vector3>{points.OrderBy(p=>(p-centre).sqrMagnitude).First()};
+            while(chosen.Count<count&&chosen.Count<points.Count)chosen.Add(points.OrderByDescending(p=>chosen.Min(c=>(p-c).sqrMagnitude)).First());
+            return chosen;
+        }
+
+        /// <summary>One SAM segmentation of the scene mesh seen from `from` towards `target`: prompt is the target point, or
+        /// positive points on the object (`known`); the mask's pixels are cast onto the scene mesh for seeds and depth window, and the
+        /// sampled mesh inside the mask becomes cells (DepthSelection.MaskCells).</summary>
+        async Task<(HashSet<Vector3Int> cells,float floor,List<Plane> walls,int points)> SamSegment(Vector3 from,Vector3 target,List<Vector3> known,List<Vector3> extraSeeds,System.Threading.CancellationToken token)
+        {
+            var empty=(new HashSet<Vector3Int>(),floorY,walls??new List<Plane>(),0);
+            using var capture=new TwinCapture(from,Quaternion.LookRotation(target-from,Vector3.up),app.Viewer.fieldOfView,SceneMask);
+            var worldToClip=capture.WorldToClip;
+            var pixels=await capture.ReadAsync(token,()=>ShowSceneForCapture(true,from),()=>ShowSceneForCapture(false,from));
+            runner??=new SamRunner(models,TwinPaths.ModelsRoot(app.Config));
+            runner.PreferSmallest=known==null; // a box prompt already outlines the whole object
+            float[] mask;
+            if(known==null){ObjectSelection.Project(worldToClip,target,out var prompt,out _);mask=await runner.RunAsync(pixels,prompt,app.Config.ObjectPickFramesBudgetMs,token);}
+            else
+            {
+                var projected=new List<Vector2>();foreach(var p in known)if(ObjectSelection.Project(worldToClip,p,out var px,out _)&&px.x>=0&&px.y>=0&&px.x<1024&&px.y<1024)projected.Add(px);
+                if(projected.Count==0)return empty;
+                var coords=new List<float>();var labels=new List<float>();
+                foreach(var p in projected){coords.Add(p.x);coords.Add(p.y);labels.Add(1);}
+                coords.Add(0);coords.Add(0);labels.Add(-1);
+                runner.MustCover=projected.ToArray();
+                try{mask=await runner.RunAsync(pixels,coords.ToArray(),labels.ToArray(),app.Config.ObjectPickFramesBudgetMs,token);}
+                finally{runner.MustCover=null;}
+            }
+            runner.PreferSmallest=false;
+            SaveDebug(pixels,mask);
+            int maskArea=0;foreach(var v in mask)if(v>0)maskArea++;
+            DevLog.Write(FormattableString.Invariant($"Reality sam mask level={runner.LastChoice} area={maskArea/655.36f:F1}% scores={string.Join(",",(runner.LastScores??new float[0]).Select(s=>s.ToString("F2",System.Globalization.CultureInfo.InvariantCulture)))}"));
+            if(maskArea>SamRunner.SmallestMaxAreaFraction*1.5f*256*256)return empty;
+            var window=ObjectSelection.Grow(MaskBounds(mask),.08f,1024);
+            // Seeds and depth window from the mask's own pixels cast onto the scene mesh.
+            var hits=new List<Vector3>();var depths=new List<float>();var forward=capture.Camera.transform.forward;
+            for(int y=0;y<48;y++)for(int x=0;x<48;x++)
+            {
+                var p=new Vector2(Mathf.Lerp(window.xMin,window.xMax,(x+.5f)/48),Mathf.Lerp(window.yMin,window.yMax,(y+.5f)/48));
+                if(PickGeometry.Bilinear(mask,256,256,p.x/4-.5f,p.y/4-.5f)<=0)continue;
+                if(Physics.Raycast(capture.Camera.ViewportPointToRay(new Vector3(p.x/1024,1-p.y/1024,0)),out var hit,10,SceneMask,QueryTriggerInteraction.Ignore)){hits.Add(hit.point);depths.Add(Vector3.Dot(hit.point-from,forward));}
+            }
+            if(hits.Count<6)return empty;
+            depths.Sort();float near=Mathf.Max(.05f,depths[0]-.1f);
+            float width=window.width/1024*2*Mathf.Tan(capture.Camera.fieldOfView*.5f*Mathf.Deg2Rad)*depths[depths.Count/2];
+            float far=depths[(int)(depths.Count*.9f)]+Mathf.Clamp(width,.3f,1.5f);
+            var centre=Vector3.zero;foreach(var h in hits)centre+=h;centre/=hits.Count;
+            // Sample only as far as the mask reaches (the 2.5 m ball hit the 400k point cap and cut objects short).
+            float reach=.3f;foreach(var h in hits)reach=Mathf.Max(reach,Vector3.Distance(h,centre)+.3f);reach=Mathf.Min(reach,SampleRadius);
+            var meshes=MeshesNear(centre,reach);var seeds=new List<Vector3>(hits);if(extraSeeds!=null)seeds.AddRange(extraSeeds);
+            bool knownFloor=walls!=null;float floorKnown=floorY;var wallsKnown=walls;
+            return await Task.Run(()=>
+            {
+                var points=DepthSelection.SampleMesh(meshes,centre,reach);
+                float floor=knownFloor?floorKnown:DepthSelection.FloorHeight(points,centre);
+                var w=knownFloor?wallsKnown:DepthSelection.Walls(points.Where(p=>(p-centre).sqrMagnitude<9).ToList(),floor);
+                var usable=points.Where(p=>p.y>=floor+.03f&&!w.Any(pl=>Mathf.Abs(pl.GetDistanceToPoint(p))<.025f)).ToList();
+                return (DepthSelection.MaskCells(usable,worldToClip,mask,window,near,far,seeds),floor,w,points.Count);
+            },token);
+        }
+
+        Material SceneShade()
+        {
+            if(!sceneShade){var shader=Resources.Load<Shader>("Shaders/SceneMeshShade");if(shader)sceneShade=new Material(shader);else DevLog.Write("SceneMeshShade shader missing");}
+            return sceneShade;
+        }
+        /// <summary>Around the one render request only: every scene-mesh chunk drawn with SceneMeshShade.</summary>
+        void ShowSceneForCapture(bool on,Vector3 from)
+        {
+            if(on)
+            {
+                swapped.Clear();var material=SceneShade();if(!material)return;material.SetVector("_Eye",from);
+                foreach(var chunk in app.SceneSource.Chunks)
+                {
+                    // The headset's scene mesh normally has no renderer (it is invisible). A renderer added here must be
+                    // switched off again afterwards: restored as enabled with no material it drew the whole room magenta
+                    // over the passthrough view (device test, Dec 1).
+                    if(!chunk.Filter)continue;var r=chunk.Filter.GetComponent<MeshRenderer>();
+                    if(!r){r=chunk.Filter.gameObject.AddComponent<MeshRenderer>();r.enabled=false;r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;r.receiveShadows=false;}
+                    swapped.Add((r,r.sharedMaterial,r.enabled));r.sharedMaterial=material;r.enabled=true;
+                }
+            }
+            else{foreach(var (r,m,e) in swapped)if(r){r.sharedMaterial=m;r.enabled=e&&m;}swapped.Clear();}
+        }
+        /// <summary>The last SAM input and mask, for checking on the workstation (files/probes/reality_sam.jpg).</summary>
+        static void SaveDebug(Color32[] pixels,float[] mask)
+        {
+            try
+            {
+                var image=new Texture2D(1024,1024,TextureFormat.RGBA32,false);var copy=(Color32[])pixels.Clone();
+                for(int y=0;y<1024;y++)for(int x=0;x<1024;x++)if(mask[(y/4)*256+x/4]>0){var i=(1023-y)*1024+x;var c=copy[i];copy[i]=new Color32((byte)(c.r/3),(byte)(c.g/3+150),(byte)(c.b/3+150),255);}
+                image.SetPixels32(copy);image.Apply();
+                var folder=System.IO.Path.Combine(Application.persistentDataPath,"probes");System.IO.Directory.CreateDirectory(folder);
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,"reality_sam.jpg"),image.EncodeToJPG(80));Destroy(image);
+            }
+            catch(Exception error){DevLog.Write("Reality debug image: "+error.Message);}
+        }
+
+        /// <summary>Recomputes the selection inside the box from the current scene mesh (it grows as the headset meshes more).</summary>
+        async Task Refresh()
+        {
+            refreshing=true;
+            try
+            {
+                var box=LimitBox;var meshes=MeshesNear(box.Center,SampleRadius);var floor=floorY;var w=walls;var seeds=seedsForCells;
+                var next=await Task.Run(()=>
+                {
+                    float reach=box.Size.magnitude*.5f+.1f;
+                    var points=DepthSelection.SampleMesh(meshes,box.Center,reach).Where(p=>p.y>=floor+.03f&&!w.Any(pl=>Mathf.Abs(pl.GetDistanceToPoint(p))<.025f)).ToList();
+                    return DepthSelection.Cells(points,box,seeds);
+                },destroyCancellationToken);
+                if(Confirmed||cells==null||box!=LimitBox)return;
+                if(next.Count>=4&&next.Count!=cells.Count)
+                {
+                    if(next.Count>cells.Count)Views++;
+                    cells=next;seedsForCells=cells.Select(DepthSelection.Centre).ToList();seedsForCells.Add(tapPoint);
+                    ShowCubes();Summarise();Changed?.Invoke();
+                }
+            }
+            catch(OperationCanceledException){}
+            catch(Exception error){DevLog.Write("Reality select refresh failed: "+error.Message);}
+            finally{refreshing=false;}
+        }
+
+        /// <summary>Larger or smaller limit box (factor 1.2 or 1/1.2); recomputed right away.</summary>
+        public void ScaleBox(float factor)
+        {
+            if(!RealityMode||LimitBox==null||Current!=State.Review||Confirmed)return;
+            LimitBox=LimitBox.Scaled(factor,floorY);seedsForCells=new List<Vector3>(seedsForCells){tapPoint};
+            ShowBox();nextRefresh=0;DevLog.Write(FormattableString.Invariant($"Reality select box {LimitBox.Size.x:F2}x{LimitBox.Size.z:F2}x{LimitBox.Size.y:F2}"));Changed?.Invoke();
         }
 
         /// <summary>Ends the optional walking and builds the region; the type buttons follow.</summary>
@@ -145,11 +333,11 @@ namespace TwinInspector
             if(!RealityMode||cells==null||cells.Count==0||Current!=State.Review)return;
             var faces=DepthSelection.Faces(cells);var toTwin=app.Root.WorldToTwinMatrix;
             var points=faces.Select(p=>toTwin.MultiplyPoint3x4(p)).ToArray();var triangles=Enumerable.Range(0,points.Length).ToArray();
-            var region=RegionBuilder.Build(points,triangles).ToRegion("depth");region.kind="reality";
+            var region=RegionBuilder.Build(points,triangles).ToRegion("scene-mesh");region.kind="reality";
             region.cells_twin=cells.Select(c=>TwinRoot.Array(app.Root.WorldToTwin(DepthSelection.Centre(c)))).ToArray();
             region.cell_m=DepthSelection.Voxel;region.views=Views;
             var extent=DepthSelection.Extent(cells).size;region.extent_m=new[]{extent.x,extent.z,extent.y};
-            pendingRegion=region;anchorPoint=tapPoint;anchorNormal=tapNormal;Confirmed=true;app.Depth.End();
+            pendingRegion=region;anchorPoint=tapPoint;anchorNormal=tapNormal;Confirmed=true;
             if(boxLines)boxLines.enabled=false;Changed?.Invoke();
         }
 
@@ -158,24 +346,23 @@ namespace TwinInspector
         void ShowCubes()
         {
             if(!cubes)cubes=new GameObject("Reality selection cells").AddComponent<RegionPatch>();
-            cubes.gameObject.SetActive(true);BuildCells(cubes,cells,SelectionVolume.PendingTint,.7f);
-            ShowBox();
+            cubes.gameObject.SetActive(true);BuildCells(cubes,cells,SelectionVolume.PendingTint,.7f);ShowBox();
         }
         void ShowBox()
         {
+            if(LimitBox==null)return;
             if(!boxLines)
             {
-                boxLines=new GameObject("Reality selection limit").AddComponent<LineRenderer>();boxLines.useWorldSpace=true;boxLines.loop=false;
-                boxLines.startWidth=boxLines.endWidth=.003f;boxLines.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;boxLines.receiveShadows=false;
-                var material=new Material(app.Tokens.InkMaterial);material.SetColor("_BaseColor",SelectionVolume.PendingTint);boxLines.sharedMaterial=material;
+                EnsurePointerVisuals();
+                boxLines=new GameObject("Reality selection limit").AddComponent<LineRenderer>();boxLines.useWorldSpace=true;
+                boxLines.startWidth=boxLines.endWidth=.003f;boxLines.sharedMaterial=pointerMaterial;
+                boxLines.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;boxLines.receiveShadows=false;
             }
-            var c=LimitBox.Corners();
-            // One continuous path over all 12 edges (some drawn twice).
-            int[] path={0,1,3,2,0,4,5,7,6,4,5,1,3,7,6,2};
+            var c=LimitBox.Corners();int[] path={0,1,3,2,0,4,5,7,6,4,5,1,3,7,6,2};
             boxLines.positionCount=path.Length;for(int i=0;i<path.Length;i++)boxLines.SetPosition(i,c[path[i]]);boxLines.enabled=true;
         }
-        /// <summary>Small cubes (1.35 cm) at the cell centres: light enough to see the real object through; full 3 cm cubes
-        /// covered it (Dec 1). At most MaxShownCells are drawn.</summary>
+        /// <summary>Small cubes (1.35 cm) at the cell centres: the real object stays visible through them. At most
+        /// MaxShownCells are drawn.</summary>
         public static void BuildCells(RegionPatch patch,HashSet<Vector3Int> set,Color tint,float alpha)
         {
             var shown=set;
@@ -185,9 +372,14 @@ namespace TwinInspector
         }
         void ClearReality()
         {
-            cells=null;walls=null;objectSeeds=null;gathered.Clear();LimitBox=null;Confirmed=false;Views=0;growing=false;
+            cells=null;walls=null;seedsForCells=null;LimitBox=null;Confirmed=false;Views=0;refreshing=false;
             if(cubes)Destroy(cubes.gameObject);cubes=null;
-            if(boxLines){Destroy(boxLines.sharedMaterial);Destroy(boxLines.gameObject);}boxLines=null;
+            if(boxLines)Destroy(boxLines.gameObject);boxLines=null;
+        }
+        void DestroyPointer()
+        {
+            if(sceneShade)Destroy(sceneShade);
+            if(pointerLine)Destroy(pointerLine.gameObject);if(pointerDot)Destroy(pointerDot.gameObject);if(pointerMaterial)Destroy(pointerMaterial);
         }
     }
 }

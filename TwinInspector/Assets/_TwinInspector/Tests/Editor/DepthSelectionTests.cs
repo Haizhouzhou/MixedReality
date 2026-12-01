@@ -123,6 +123,61 @@ namespace TwinInspector.Tests
             Assert.That(DepthSelection.Faces(new HashSet<Vector3Int>{Vector3Int.zero,Vector3Int.right},.45f).Count,Is.EqualTo(72),"small cubes keep all faces");
         }
 
+        static void MeshBox(List<Vector3> v,List<int> t,Vector3 min,Vector3 size)
+        {
+            int o=v.Count;for(int i=0;i<8;i++)v.Add(min+Vector3.Scale(size,new Vector3(i&1,(i>>1)&1,(i>>2)&1)));
+            int[] q={0,1,3,2, 4,6,7,5, 0,4,5,1, 2,3,7,6, 0,2,6,4, 1,5,7,3};
+            for(int k=0;k<24;k+=4)t.AddRange(new[]{o+q[k],o+q[k+1],o+q[k+2],o+q[k],o+q[k+2],o+q[k+3]});
+        }
+        static void MeshQuad(List<Vector3> v,List<int> t,Vector3 a,Vector3 b,Vector3 c,Vector3 d){int o=v.Count;v.AddRange(new[]{a,b,c,d});t.AddRange(new[]{o,o+1,o+2,o,o+2,o+3});}
+
+        [Test] public void SceneMeshFlowSelectsTheChairNotTheWallFloorOrTable()
+        {
+            // Scene mesh as the headset delivers it: floor, a 4 m wall at z=1, a chair (0.5 m) against the wall and a
+            // table 20 cm to its right. Pinched on the chair's front at (0, 0.3, 0.5).
+            var v=new List<Vector3>();var t=new List<int>();
+            MeshQuad(v,t,new Vector3(-2,0,-2),new Vector3(-2,0,1),new Vector3(2,0,1),new Vector3(2,0,-2));
+            MeshQuad(v,t,new Vector3(-2,0,1),new Vector3(-2,2.6f,1),new Vector3(2,2.6f,1),new Vector3(2,0,1));
+            MeshBox(v,t,new Vector3(-.25f,0,.5f),new Vector3(.5f,.9f,.5f));
+            MeshBox(v,t,new Vector3(.45f,0,.2f),new Vector3(1,.75f,.6f));
+            var meshes=new List<(Vector3[],int[])>{(v.ToArray(),t.ToArray())};var tap=new Vector3(0,.3f,.5f);
+            var points=DepthSelection.SampleMesh(meshes,tap,2.5f);
+            float floor=DepthSelection.FloorHeight(points,tap);
+            Assert.That(floor,Is.EqualTo(0).Within(.03f));
+            var walls=DepthSelection.Walls(points.Where(p=>(p-tap).sqrMagnitude<9).ToList(),floor);
+            var found=DepthSelection.Object(points,tap,floor,walls);
+            var box=DepthSelection.FitBox(found.Select(DepthSelection.Centre).ToList(),floor,.08f,new Vector3(0,1.6f,-1.5f));
+            var usable=points.Where(p=>p.y>=floor+.03f&&!walls.Any(pl=>Mathf.Abs(pl.GetDistanceToPoint(p))<.025f)).ToList();
+            var cells=DepthSelection.Cells(usable,box,new[]{tap});
+            var extent=DepthSelection.Extent(cells);
+            Assert.That(extent.size.x,Is.EqualTo(.5f).Within(.08f),"the chair only, not the table beside it");
+            Assert.That(extent.size.y,Is.EqualTo(.9f).Within(.1f));
+            Assert.That(extent.max.z,Is.LessThan(1.02f),"not the wall");
+            Assert.That(extent.max.x,Is.LessThan(.35f));
+        }
+
+        [Test] public void SamOutlineKeepsATouchingObjectOut()
+        {
+            // Chair x -0.25..0.25 and a table touching it at x = 0.25; SAM outlined the chair only.
+            var v=new List<Vector3>();var t=new List<int>();
+            MeshBox(v,t,new Vector3(-.25f,0,.5f),new Vector3(.5f,.9f,.5f));
+            MeshBox(v,t,new Vector3(.25f,0,.4f),new Vector3(1,.75f,.6f));
+            var points=DepthSelection.SampleMesh(new List<(Vector3[],int[])>{(v.ToArray(),t.ToArray())},new Vector3(0,.4f,.6f),2.5f);
+            var eye=new Vector3(0,1.5f,-1.5f);var target=new Vector3(0,.4f,.6f);
+            var view=Matrix4x4.Scale(new Vector3(1,1,-1))*Matrix4x4.TRS(eye,Quaternion.LookRotation(target-eye,Vector3.up),Vector3.one).inverse;
+            var worldToClip=Matrix4x4.Perspective(60,1,.05f,80)*view;
+            // Mask: the chair's projected outline (all its corners), as SAM would give it.
+            var corners=new List<Vector2>();
+            for(int i=0;i<8;i++){ObjectSelection.Project(worldToClip,new Vector3(-.25f,0,.5f)+Vector3.Scale(new Vector3(.5f,.9f,.5f),new Vector3(i&1,(i>>1)&1,(i>>2)&1)),out var px,out _);corners.Add(px);}
+            var rect=Rect.MinMaxRect(corners.Min(c=>c.x),corners.Min(c=>c.y),corners.Max(c=>c.x),corners.Max(c=>c.y));
+            var mask=new float[256*256];for(int y=0;y<256;y++)for(int x=0;x<256;x++)mask[y*256+x]=rect.Contains(new Vector2(x*4+2,y*4+2))?4:-8;
+            var cells=DepthSelection.MaskCells(points,worldToClip,mask,ObjectSelection.Grow(rect,.08f,1024),.5f,5,new[]{new Vector3(0,.45f,.5f)});
+            var extent=DepthSelection.Extent(cells);
+            Assert.That(extent.min.x,Is.LessThan(-.2f));
+            Assert.That(extent.max.x,Is.LessThan(.33f),"the touching table stays out");
+            Assert.That(extent.size.y,Is.EqualTo(.9f).Within(.1f));
+        }
+
         [Test] public void OneCellHasSixFacesTwoCellsShareOne()
         {
             Assert.That(DepthSelection.Faces(new HashSet<Vector3Int>{Vector3Int.zero}).Count,Is.EqualTo(36));
