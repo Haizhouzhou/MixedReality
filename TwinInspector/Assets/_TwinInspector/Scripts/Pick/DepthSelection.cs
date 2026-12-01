@@ -318,11 +318,18 @@ namespace TwinInspector
         /// when connected to a seed's cell. Unlike a box, it follows the object's own outline, so another object standing in
         /// the same area stays out (device test, Dec 1).</summary>
         public static HashSet<Vector3Int> MaskCells(IReadOnlyList<Vector3> points,Matrix4x4 worldToClip,float[] mask,Rect window,float near,float far,IEnumerable<Vector3> seeds,float logit=-1f)
+            => MaskCells(points,(Vector3 p,out Vector2 pixel,out float depth)=>ObjectSelection.Project(worldToClip,p,out pixel,out depth),mask,window,near,far,seeds,logit);
+
+        /// <summary>A projection into SAM's 1024 px image (top-left origin) with the depth along the view axis.</summary>
+        public delegate bool Projector(Vector3 world,out Vector2 pixel,out float depth);
+
+        /// <summary>The same with any projection, e.g. the calibrated camera with lens distortion (CameraModel).</summary>
+        public static HashSet<Vector3Int> MaskCells(IReadOnlyList<Vector3> points,Projector project,float[] mask,Rect window,float near,float far,IEnumerable<Vector3> seeds,float logit=-1f)
         {
             var counts=new Dictionary<Vector3Int,int>();
             foreach(var p in points)
             {
-                if(!ObjectSelection.Project(worldToClip,p,out var pixel,out float depth)||depth<near||depth>far||!window.Contains(pixel))continue;
+                if(!project(p,out var pixel,out float depth)||depth<near||depth>far||!window.Contains(pixel))continue;
                 if(mask!=null&&PickGeometry.Bilinear(mask,256,256,pixel.x/4-.5f,pixel.y/4-.5f)<logit)continue;
                 var c=Cell(p);counts[c]=counts.TryGetValue(c,out int n)?n+1:1;
             }

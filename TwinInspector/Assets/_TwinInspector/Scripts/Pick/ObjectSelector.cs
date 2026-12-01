@@ -40,7 +40,7 @@ namespace TwinInspector
         }
 
         /// <summary>Start waiting for a pinch on an object. The panel stays open (it sits beside the view) so Cancel is at hand.</summary>
-        public void Begin(){if(Current==State.Processing)return;pendingRegion=null;ClearReality();app.Volume?.ShowSelected();app.Placer.Active=false;Set(State.Waiting);}
+        public void Begin(){if(Current==State.Processing)return;pendingRegion=null;ClearReality();app.Volume?.ShowSelected();app.Placer.Active=false;Set(State.Waiting);if(RealityAvailable)StartFeed();}
         public void Cancel(){operation?.Cancel();pendingRegion=null;ClearReality();app.Volume?.ShowSelected();Set(State.Idle);}
 
         void LateUpdate()
@@ -227,7 +227,7 @@ namespace TwinInspector
             return x1<0?Rect.MinMaxRect(0,0,1024,1024):Rect.MinMaxRect(x0*4,y0*4,(x1+1)*4,(y1+1)*4);
         }
         void Notify(string key){if(app&&app.UI)app.UI.Notify(L.Get(key));}
-        void Set(State state){Current=state;Changed?.Invoke();}
+        void Set(State state){Current=state;if(state==State.Idle)StopFeed();Changed?.Invoke();}
         void OnDestroy()
         {
             operation?.Cancel();ClearReality();DestroyPointer();

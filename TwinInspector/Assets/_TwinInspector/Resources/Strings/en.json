@@ -293,5 +293,6 @@
   "button.calibrateCamera": "Calibrate camera",
   "button.calibrateStop": "Finish calibration",
   "probe.calibrating": "Calibrating · {0} frames · hold still facing the board",
-  "probe.calibrationSaved": "Calibration saved · {0} frames"
+  "probe.calibrationSaved": "Calibration saved · {0} frames",
+  "toast.holdStill": "Hold still for a moment"
 }

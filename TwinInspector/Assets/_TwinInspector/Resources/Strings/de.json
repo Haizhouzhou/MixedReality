@@ -293,5 +293,6 @@
   "button.calibrateCamera": "Kamera kalibrieren",
   "button.calibrateStop": "Kalibrierung beenden",
   "probe.calibrating": "Kalibrierung · {0} Bilder · still auf das Muster schauen",
-  "probe.calibrationSaved": "Kalibrierung gespeichert · {0} Bilder"
+  "probe.calibrationSaved": "Kalibrierung gespeichert · {0} Bilder",
+  "toast.holdStill": "Kurz still halten"
 }

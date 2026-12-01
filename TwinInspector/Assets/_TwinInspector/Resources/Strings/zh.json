@@ -293,5 +293,6 @@
   "button.calibrateCamera": "相机标定",
   "button.calibrateStop": "结束标定",
   "probe.calibrating": "标定中 · {0} 帧",
-  "probe.calibrationSaved": "标定完成 · {0} 帧"
+  "probe.calibrationSaved": "标定完成 · {0} 帧",
+  "toast.holdStill": "请保持不动"
 }

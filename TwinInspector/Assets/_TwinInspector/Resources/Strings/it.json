@@ -293,5 +293,6 @@
   "button.calibrateCamera": "Calibra fotocamera",
   "button.calibrateStop": "Termina",
   "probe.calibrating": "Calibrazione · {0} immagini · fermo davanti alla scacchiera",
-  "probe.calibrationSaved": "Calibrazione salvata · {0} immagini"
+  "probe.calibrationSaved": "Calibrazione salvata · {0} immagini",
+  "toast.holdStill": "Resta fermo un momento"
 }

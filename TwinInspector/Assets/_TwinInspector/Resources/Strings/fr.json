@@ -293,5 +293,6 @@
   "button.calibrateCamera": "Calibrer la caméra",
   "button.calibrateStop": "Terminer",
   "probe.calibrating": "Calibrage · {0} images · immobile face au damier",
-  "probe.calibrationSaved": "Calibrage enregistré · {0} images"
+  "probe.calibrationSaved": "Calibrage enregistré · {0} images",
+  "toast.holdStill": "Ne bougez plus un instant"
 }

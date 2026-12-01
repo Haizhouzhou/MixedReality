@@ -96,16 +96,18 @@ namespace TwinInspector
         {
             RealityMode=true;Confirmed=false;PointOnly=false;Views=0;LimitBox=null;walls=null;cells=null;Set(State.Processing);
             tapPoint=tap;tapNormal=-aim.direction;
-            var clock=System.Diagnostics.Stopwatch.StartNew();string outcome="failed";int pointCount=0;
+            var clock=System.Diagnostics.Stopwatch.StartNew();string outcome="failed",source="";int pointCount=0;
             try
             {
                 if(SamAvailable)
                 {
-                    var segment=await SamSegment(eye,tap,null,null,destroyCancellationToken);
+                    StartFeed();
+                    using var view=await ViewFor(tap,true,destroyCancellationToken);source=view.Source;
+                    var segment=await SamSegment(view,tap,null,null,destroyCancellationToken);
                     pointCount=segment.points;floorY=segment.floor;walls=segment.walls;cells=segment.cells;LimitBox=null;
-                    if(cells.Count<4){outcome="no object (sam)";Notify("toast.realityNoObject");return;}
+                    if(cells.Count<4){outcome="no object (sam "+source+")";Notify("toast.realityNoObject");return;}
                     Views=1;captureHead=app.Viewer.transform.position;captureRotation=app.Viewer.transform.rotation;nextViewAt=Time.unscaledTime+ViewSeconds;smallGains=0;
-                    ShowCubes();Summarise();outcome="selected (sam)";Set(State.Review);return;
+                    ShowCubes();Summarise();outcome="selected (sam "+source+")";Set(State.Review);return;
                 }
                 var meshes=MeshesNear(tap,SampleRadius);var viewer=eye;
                 var result=await Task.Run(()=>
@@ -176,7 +178,8 @@ namespace TwinInspector
                 int stride=Mathf.Max(1,known.Count/500);
                 var visible=known.Where((p,i)=>i%stride==0).Where(p=>{var d=p-eyeNow;return Physics.Raycast(eyeNow,d.normalized,out var h,d.magnitude+.1f,SceneMask,QueryTriggerInteraction.Ignore)&&h.distance>d.magnitude-.06f;}).ToList();
                 if(visible.Count<3){DevLog.Write("Reality select sam view skipped: object not visible");return;}
-                var segment=await SamSegment(eyeNow,centre,Spread(visible,5,centre),known,destroyCancellationToken);
+                using var view=await ViewFor(centre,false,destroyCancellationToken);
+                var segment=await SamSegment(view,centre,Spread(visible,5,centre),known,destroyCancellationToken);
                 if(Confirmed||cells==null)return;
                 // A mask that ran into the floor or a neighbour would multiply the object: such a view is dropped.
                 var added=segment.cells.Where(c=>!cells.Contains(c)).ToList();
@@ -199,22 +202,107 @@ namespace TwinInspector
             return chosen;
         }
 
-        /// <summary>One SAM segmentation of the scene mesh seen from `from` towards `target`: prompt is the target point, or
-        /// positive points on the object (`known`); the mask's pixels are cast onto the scene mesh for seeds and depth window, and the
-        /// sampled mesh inside the mask becomes cells (DepthSelection.MaskCells).</summary>
-        async Task<(HashSet<Vector3Int> cells,float floor,List<Plane> walls,int points)> SamSegment(Vector3 from,Vector3 target,List<Vector3> known,List<Vector3> extraSeeds,System.Threading.CancellationToken token)
+        /// <summary>One image for SAM: 1024² pixels (bottom-up rows), how world points land in it (1024 px, top-left origin,
+        /// depth along the view axis) and the world ray through one of its pixels.</summary>
+        sealed class SamView:IDisposable
+        {
+            public Color32[] Pixels;public DepthSelection.Projector Project;public Func<Vector2,Ray> RayAt;
+            public Vector3 Eye,Forward;public float RadiansPerPixel;public string Source;public IDisposable Owner;
+            public bool Sees(Vector3 world)=>Project(world,out var p,out _)&&p.x>=0&&p.y>=0&&p.x<1024&&p.y<1024;
+            public void Dispose(){Owner?.Dispose();Owner=null;}
+        }
+
+        // The calibrated world-facing camera (tools/calibrate_camera.py → files/calibration/camera.json). With it, SAM sees
+        // the room as it is now, colours and all, rather than the system's scene mesh, which can lag behind an object that
+        // was moved and has no texture to separate touching things (user feedback, Dec 1).
+        WebCamTexture feed;CameraModel cameraModel;bool cameraLoaded;
+        public const float HoldStillSeconds=.35f, HoldStillTimeout=2f;
+        public bool CameraReady=>cameraModel!=null&&feed&&feed.isPlaying;
+
+        void StartFeed()
+        {
+            if(!cameraLoaded)
+            {
+                cameraLoaded=true;cameraModel=CameraModel.Load(CameraModel.DefaultPath);
+                DevLog.Write(cameraModel==null?"Reality camera: no calibration, using the scene-mesh render":FormattableString.Invariant($"Reality camera: {cameraModel.Name} {cameraModel.Width}x{cameraModel.Height} reprojection {cameraModel.ReprojectionPx:F1} px"));
+            }
+            if(cameraModel==null||feed||Application.isEditor||(app.Calibration&&app.Calibration.Running))return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if(!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera)){UnityEngine.Android.Permission.RequestUserPermission(UnityEngine.Android.Permission.Camera);return;}
+#endif
+            string device=null;foreach(var d in WebCamTexture.devices)if(d.name==cameraModel.Name)device=d.name;
+            if(device==null){DevLog.Write("Reality camera: "+cameraModel.Name+" not found");return;}
+            feed=new WebCamTexture(device,cameraModel.Width,cameraModel.Height,30);feed.Play();
+        }
+        void StopFeed(){if(feed){feed.Stop();Destroy(feed);}feed=null;}
+
+        /// <summary>SAM's image for a selection aimed at `target`: a still camera frame when calibrated (the head held still
+        /// for 0.35 s, so the frame and the head pose agree), else a render of the scene mesh.</summary>
+        async Task<SamView> ViewFor(Vector3 target,bool announce,System.Threading.CancellationToken token)
+        {
+            if(CameraReady)
+            {
+                var view=await CameraView(announce,token);
+                if(view!=null&&view.Sees(target))return view;
+                DevLog.Write(view==null?"Reality camera: no still frame, using the scene-mesh render":"Reality camera: target outside the camera image, using the scene-mesh render");
+                view?.Dispose();
+            }
+            return await RenderView(app.Viewer.transform.position,target,token);
+        }
+
+        async Task<SamView> CameraView(bool announce,System.Threading.CancellationToken token)
+        {
+            if(announce)Notify("toast.holdStill");
+            var head=app.Viewer.transform;float start=Time.unscaledTime,stillFrom=start;var lastPosition=head.position;var lastRotation=head.rotation;
+            while(true)
+            {
+                await Awaitable.NextFrameAsync(token);
+                float dt=Mathf.Max(Time.unscaledDeltaTime,1e-4f),now=Time.unscaledTime;
+                if((head.position-lastPosition).magnitude/dt>CameraCalibration.StillSpeed||Quaternion.Angle(head.rotation,lastRotation)/dt>CameraCalibration.StillDegreesPerSecond)stillFrom=now;
+                lastPosition=head.position;lastRotation=head.rotation;
+                if(!feed)return null;
+                bool fresh=feed.didUpdateThisFrame&&feed.width>=32;
+                if(fresh&&(now-stillFrom>=HoldStillSeconds||now-start>HoldStillTimeout))break;
+                if(now-start>HoldStillTimeout+2)return null;
+            }
+            var model=cameraModel;int w=feed.width,h=feed.height;
+            if(w!=model.Width||h!=model.Height){DevLog.Write($"Reality camera: frame {w}x{h} does not match the calibration {model.Width}x{model.Height}");return null;}
+            var pose=model.CameraPose(new Pose(head.position,head.rotation));var raw=feed.GetPixels32();float scale=1024f/Mathf.Max(w,h);
+            var pixels=await Task.Run(()=>CameraModel.Letterbox(raw,w,h,scale),token);
+            return new SamView{Pixels=pixels,Source="camera",Eye=pose.position,Forward=pose.rotation*Vector3.forward,RadiansPerPixel=1/(model.Fx*scale),
+                Project=(Vector3 p,out Vector2 pixel,out float depth)=>{bool ok=model.Project(pose,p,out var c,out depth);pixel=c*scale;return ok&&c.x>=0&&c.y>=0&&c.x<w&&c.y<h;},
+                RayAt=pixel=>new Ray(pose.position,model.Direction(pose,pixel/scale))};
+        }
+
+        async Task<SamView> RenderView(Vector3 from,Vector3 target,System.Threading.CancellationToken token)
+        {
+            var capture=new TwinCapture(from,Quaternion.LookRotation(target-from,Vector3.up),app.Viewer.fieldOfView,SceneMask);
+            try
+            {
+                var worldToClip=capture.WorldToClip;var camera=capture.Camera;
+                var pixels=await capture.ReadAsync(token,()=>ShowSceneForCapture(true,from),()=>ShowSceneForCapture(false,from));
+                return new SamView{Pixels=pixels,Source="scene-mesh",Eye=from,Forward=camera.transform.forward,Owner=capture,
+                    RadiansPerPixel=2*Mathf.Tan(camera.fieldOfView*.5f*Mathf.Deg2Rad)/1024,
+                    Project=(Vector3 p,out Vector2 pixel,out float depth)=>ObjectSelection.Project(worldToClip,p,out pixel,out depth),
+                    RayAt=pixel=>camera.ViewportPointToRay(new Vector3(pixel.x/1024,1-pixel.y/1024,0))};
+            }
+            catch{capture.Dispose();throw;}
+        }
+
+        /// <summary>One SAM segmentation of `view`: prompt is the target point, or positive points on the object (`known`);
+        /// the mask's pixels are cast onto the scene mesh for seeds and depth window, and the sampled mesh inside the mask
+        /// becomes cells (DepthSelection.MaskCells).</summary>
+        async Task<(HashSet<Vector3Int> cells,float floor,List<Plane> walls,int points)> SamSegment(SamView view,Vector3 target,List<Vector3> known,List<Vector3> extraSeeds,System.Threading.CancellationToken token)
         {
             var empty=(new HashSet<Vector3Int>(),floorY,walls??new List<Plane>(),0);
-            using var capture=new TwinCapture(from,Quaternion.LookRotation(target-from,Vector3.up),app.Viewer.fieldOfView,SceneMask);
-            var worldToClip=capture.WorldToClip;
-            var pixels=await capture.ReadAsync(token,()=>ShowSceneForCapture(true,from),()=>ShowSceneForCapture(false,from));
+            var pixels=view.Pixels;var from=view.Eye;
             runner??=new SamRunner(models,TwinPaths.ModelsRoot(app.Config));
             runner.PreferSmallest=known==null; // a box prompt already outlines the whole object
             float[] mask;
-            if(known==null){ObjectSelection.Project(worldToClip,target,out var prompt,out _);mask=await runner.RunAsync(pixels,prompt,app.Config.ObjectPickFramesBudgetMs,token);}
+            if(known==null){if(!view.Project(target,out var prompt,out _))return empty;mask=await runner.RunAsync(pixels,prompt,app.Config.ObjectPickFramesBudgetMs,token);}
             else
             {
-                var projected=new List<Vector2>();foreach(var p in known)if(ObjectSelection.Project(worldToClip,p,out var px,out _)&&px.x>=0&&px.y>=0&&px.x<1024&&px.y<1024)projected.Add(px);
+                var projected=new List<Vector2>();foreach(var p in known)if(view.Project(p,out var px,out _)&&px.x>=0&&px.y>=0&&px.x<1024&&px.y<1024)projected.Add(px);
                 if(projected.Count==0)return empty;
                 var coords=new List<float>();var labels=new List<float>();
                 foreach(var p in projected){coords.Add(p.x);coords.Add(p.y);labels.Add(1);}
@@ -226,33 +314,33 @@ namespace TwinInspector
             runner.PreferSmallest=false;
             SaveDebug(pixels,mask);
             int maskArea=0;foreach(var v in mask)if(v>0)maskArea++;
-            DevLog.Write(FormattableString.Invariant($"Reality sam mask level={runner.LastChoice} area={maskArea/655.36f:F1}% scores={string.Join(",",(runner.LastScores??new float[0]).Select(s=>s.ToString("F2",System.Globalization.CultureInfo.InvariantCulture)))}"));
+            DevLog.Write(FormattableString.Invariant($"Reality sam source={view.Source} mask level={runner.LastChoice} area={maskArea/655.36f:F1}% scores={string.Join(",",(runner.LastScores??new float[0]).Select(s=>s.ToString("F2",System.Globalization.CultureInfo.InvariantCulture)))}"));
             if(maskArea>SamRunner.SmallestMaxAreaFraction*1.5f*256*256)return empty;
             var window=ObjectSelection.Grow(MaskBounds(mask),.08f,1024);
             // Seeds and depth window from the mask's own pixels cast onto the scene mesh.
-            var hits=new List<Vector3>();var depths=new List<float>();var forward=capture.Camera.transform.forward;
+            var hits=new List<Vector3>();var depths=new List<float>();var forward=view.Forward;
             for(int y=0;y<48;y++)for(int x=0;x<48;x++)
             {
                 var p=new Vector2(Mathf.Lerp(window.xMin,window.xMax,(x+.5f)/48),Mathf.Lerp(window.yMin,window.yMax,(y+.5f)/48));
                 if(PickGeometry.Bilinear(mask,256,256,p.x/4-.5f,p.y/4-.5f)<=0)continue;
-                if(Physics.Raycast(capture.Camera.ViewportPointToRay(new Vector3(p.x/1024,1-p.y/1024,0)),out var hit,10,SceneMask,QueryTriggerInteraction.Ignore)){hits.Add(hit.point);depths.Add(Vector3.Dot(hit.point-from,forward));}
+                if(Physics.Raycast(view.RayAt(p),out var hit,10,SceneMask,QueryTriggerInteraction.Ignore)){hits.Add(hit.point);depths.Add(Vector3.Dot(hit.point-from,forward));}
             }
             if(hits.Count<6)return empty;
             depths.Sort();float near=Mathf.Max(.05f,depths[0]-.1f);
-            float width=window.width/1024*2*Mathf.Tan(capture.Camera.fieldOfView*.5f*Mathf.Deg2Rad)*depths[depths.Count/2];
+            float width=window.width*view.RadiansPerPixel*depths[depths.Count/2];
             float far=depths[(int)(depths.Count*.9f)]+Mathf.Clamp(width,.3f,1.5f);
             var centre=Vector3.zero;foreach(var h in hits)centre+=h;centre/=hits.Count;
             // Sample only as far as the mask reaches (the 2.5 m ball hit the 400k point cap and cut objects short).
             float reach=.3f;foreach(var h in hits)reach=Mathf.Max(reach,Vector3.Distance(h,centre)+.3f);reach=Mathf.Min(reach,SampleRadius);
             var meshes=MeshesNear(centre,reach);var seeds=new List<Vector3>(hits);if(extraSeeds!=null)seeds.AddRange(extraSeeds);
-            bool knownFloor=walls!=null;float floorKnown=floorY;var wallsKnown=walls;
+            bool knownFloor=walls!=null;float floorKnown=floorY;var wallsKnown=walls;var project=view.Project;
             return await Task.Run(()=>
             {
                 var points=DepthSelection.SampleMesh(meshes,centre,reach);
                 float floor=knownFloor?floorKnown:DepthSelection.FloorHeight(points,centre);
                 var w=knownFloor?wallsKnown:DepthSelection.Walls(points.Where(p=>(p-centre).sqrMagnitude<9).ToList(),floor);
                 var usable=points.Where(p=>p.y>=floor+.03f&&!w.Any(pl=>Mathf.Abs(pl.GetDistanceToPoint(p))<.025f)).ToList();
-                return (DepthSelection.MaskCells(usable,worldToClip,mask,window,near,far,seeds),floor,w,points.Count);
+                return (DepthSelection.MaskCells(usable,project,mask,window,near,far,seeds),floor,w,points.Count);
             },token);
         }
 
@@ -378,6 +466,7 @@ namespace TwinInspector
         }
         void DestroyPointer()
         {
+            StopFeed();
             if(sceneShade)Destroy(sceneShade);
             if(pointerLine)Destroy(pointerLine.gameObject);if(pointerDot)Destroy(pointerDot.gameObject);if(pointerMaterial)Destroy(pointerMaterial);
         }
