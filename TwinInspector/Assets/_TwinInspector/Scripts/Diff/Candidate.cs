@@ -22,6 +22,9 @@ namespace TwinInspector
         [NonSerialized] public int observations;
         [NonSerialized] public float firstSeen,lastEvaluation;
         [NonSerialized] public string paired_missing;
+        /// <summary>Auto compare: a small difference for the wearer to look at (not a clear change); strong when it still
+        /// differs seen from close by.</summary>
+        [NonSerialized] public bool hint,strong;
         public Vector3 CentroidTwin(TwinRoot root)=>space==CandidateSpace.World?root.WorldToTwin(TwinRoot.Vector(centroid)):TwinRoot.Vector(centroid);
         public Vector3 CentroidWorld(TwinRoot root)=>space==CandidateSpace.World?TwinRoot.Vector(centroid):root.TwinToWorld(TwinRoot.Vector(centroid));
         public float[][] HullTwin(TwinRoot root)=>space==CandidateSpace.World?Array.ConvertAll(hull,p=>TwinRoot.Array(root.WorldToTwin(TwinRoot.Vector(p)))):hull;

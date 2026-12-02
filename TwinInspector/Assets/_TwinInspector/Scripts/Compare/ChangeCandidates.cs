@@ -18,7 +18,9 @@ namespace TwinInspector
         readonly Dictionary<string, Candidate> known = new Dictionary<string, Candidate>();
         readonly Dictionary<string, ChangeDetector.Change> changes = new Dictionary<string, ChangeDetector.Change>();
         string signature;
+        /// <summary>Clear changes first, then hints (places to look at), strong hints before the others.</summary>
         public IReadOnlyList<Candidate> Candidates => visible;
+        public int HintCount { get; private set; }
         public Candidate Selected { get; private set; }
         public AnnotationType PendingType { get; set; }
         /// <summary>Candidates are offered: auto compare on and the twin not suspected to be misaligned.</summary>
@@ -61,14 +63,24 @@ namespace TwinInspector
         void Rebuild()
         {
             if (!this || !app || !app.Compare || app.Compare.Detector == null) return;
-            visible.Clear(); changes.Clear();
+            visible.Clear(); changes.Clear(); HintCount = 0;
             if (Visible)
+            {
                 foreach (var change in app.Compare.Detector.Changes)
                 {
                     if (Suppressed(change)) continue;
                     var c = Make(change); visible.Add(c); changes[c.id] = change;
                     if (visible.Count >= 100) break;
                 }
+                var hints = new List<ChangeDetector.Hint>(app.Compare.Detector.Hints);
+                hints.Sort((a, b) => a.Strong != b.Strong ? (a.Strong ? -1 : 1) : b.Cells.Length.CompareTo(a.Cells.Length));
+                foreach (var hint in hints)
+                {
+                    if (visible.Count >= 100) break;
+                    var change = AsChange(hint); if (Suppressed(change)) continue;
+                    var c = Make(change); c.hint = true; c.strong = hint.Strong; visible.Add(c); changes[c.id] = change; HintCount++;
+                }
+            }
             if (Selected != null) Selected = visible.Find(c => c.id == Selected.id);
             Notify(false);
         }
@@ -81,6 +93,13 @@ namespace TwinInspector
             if (!force && next == signature) return;
             signature = next; Changed?.Invoke();
         }
+
+        /// <summary>A hint in the shape of a change, so it is listed, drawn, confirmed and dismissed the same way.</summary>
+        ChangeDetector.Change AsChange(ChangeDetector.Hint hint) => new ChangeDetector.Change
+        {
+            Id = hint.Id, Kind = hint.Kind, Cells = hint.Cells, Min = hint.Min, Max = hint.Max, Centroid = hint.Centroid,
+            AreaM2 = hint.Cells.Length * CellM * CellM, SurfaceM2 = hint.SurfaceM2, Stable = true,
+        };
 
         Candidate Make(ChangeDetector.Change change)
         {
@@ -95,6 +114,7 @@ namespace TwinInspector
             c.confidence = Mathf.Clamp01(change.Cells.Length / (3f * app.Compare.Detector.P.MinCells));
             // Bumped when its cells change, so the visuals rebuild it.
             c.chunk_or_tile_version = change.Cells.Length * 7919 + (change.PairedCells?.Length ?? 0);
+            c.hint = false; c.strong = false;
             c.triangles = Array.Empty<int>(); c.stable = true;
             c.paired_new = change.PairedCells != null ? change.Id : null;
             return c;
@@ -156,7 +176,7 @@ namespace TwinInspector
             // A moved object is a missing and a new part: neither should come back alone.
             if (change.Kind == CandidateKind.Changed) { Add(CandidateKind.Missing, change.Centroid); Add(CandidateKind.New, Mean(change.PairedCells, CellM)); }
             JsonStore.Write(dismissedPath, dismissed);
-            DevLog.Write(FormattableString.Invariant($"Compare candidate dismissed {change.Id} kind={change.Kind} cells={change.Cells.Length} at={change.Centroid}"));
+            DevLog.Write(FormattableString.Invariant($"Compare candidate dismissed {change.Id} kind={change.Kind} hint={Selected.hint} cells={change.Cells.Length} at={change.Centroid}"));
             Selected = null; Rebuild(); app.Feedback?.Confirm(); app.UI.Notify(L.Get("toast.candidateDismissed"));
         }
 
@@ -180,7 +200,7 @@ namespace TwinInspector
                 paired_new_hull_twin = change.PairedCells != null ? Footprint(change.PairedCells, change.Min.z, cell) : null,
             };
             var item = app.Annotations.Add(TwinRoot.Vector(c.centroid), Vector3.forward, app.Root.WorldToTwin(app.Viewer.transform.position), app.Root.RotationToTwin(app.Viewer.transform.rotation), PendingType, region);
-            DevLog.Write(FormattableString.Invariant($"Compare candidate confirmed {change.Id} as {item.id} type={PendingType} cells={change.Cells.Length} paired={change.PairedCells?.Length ?? 0}"));
+            DevLog.Write(FormattableString.Invariant($"Compare candidate confirmed {change.Id} as {item.id} type={PendingType} hint={c.hint} cells={change.Cells.Length} paired={change.PairedCells?.Length ?? 0}"));
             Selected = null; Rebuild(); app.Feedback?.Confirm(); app.UI.Notify(L.Format("toast.candidateConfirmedAnnotation0D2", item.index));
             return item;
         }

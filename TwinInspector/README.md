@@ -238,6 +238,7 @@ The whole twin is cut into 0.2 m cells once, in the background. It uses every ti
 
 - **Missing:** the ray went through a twin surface, and the room was seen at least 0.3 m behind it. The surface must cross the ray at more than about 20°, so a grazing ray to a far floor does not count.
 - **New:** the ray stopped at least 0.3 m in front of the twin surface it should have reached, and no twin cell is next to where it stopped. Where the twin has nothing behind, such as a hole in the old scan, nothing is claimed.
+- **Against a wall.** An object standing at a wall is hidden by the wall's own cells, so two rules cover it. A ray that went down through a twin top and ended on a wall face counts as Missing at 0.12 m instead of 0.3 m. A ray that stopped in front of a wall, above the twin's floor in that column, counts as New. A neighbouring twin cell blocks a New only if it is offset along an axis on which it has a surface: the wall behind a box no longer hides the box.
 - **Changed:** a Missing and a New of similar size, within 3 m of each other, become one moved object. Its old place is boxed in the Changed colour, and its new place in the New colour.
 
 To report only clear differences:
@@ -247,8 +248,19 @@ To report only clear differences:
 - A New cell must still be in the current mesh, so a person or a cart that left is forgotten.
 - Cells join 26-connected clusters. A cluster needs at least 12 cells, 0.4 m along its longest principal axis and 0.35 m along the next.
 - A cluster needs at least **1 m² of surface gone or added**. Missing uses the twin's triangle area; New uses cells × 0.04 m². That is about the front and top of a small cabinet. Chairs, doors left at another angle, poles, frames and mesh fins stay below it.
-- A cluster is offered only next to a green block, and only after two evaluations in a row (one per second).
+- A cluster is offered only next to a green or amber block, and only after two evaluations in a row (one per second).
 - If more than six blocks are known but under half of their in-view twin is covered, the twin is probably misaligned. Then nothing is offered, and the page says so.
+
+**To check.** A smaller cluster (at least 5 cells and 0.2 m²) is not a change, but it is shown as **to check**: a fainter box, a `?? … · to check` label, and a row in the list. Most of these are boxes of 0.2–0.4 m or objects in corners; some are door frames and mesh fins. The detector cannot tell them apart, so the user looks:
+
+- A hint seen mostly from within 2 m (at least 60 % of its cells) is drawn a little stronger.
+- Walk to it. If the head has spent 4 s within 1.5 m and under 30 % of its cells were seen up close, it was noise from afar, and it goes away and stays away.
+- A hint is never promoted to a change on its own. In the benchmark, every rule that did so also made false changes from a 5–8 cm misalignment, which the coverage cannot detect.
+- Confirm stores it like any change; Dismiss hides it for good.
+
+**Not checked yet.** Grey blocks next to scanned ones are where the walk stopped short. The compare page shows their area (`Not checked yet at the edge of the scan: … m²`), so an empty change list is not mistaken for "nothing changed there".
+
+These thresholds are the `ChangeDetector.Parameters` defaults; the clear-change ones are also `compare*` fields of `Resources/Settings.asset`.
 
 The list (04 List) shows candidates after the annotations. Select one by pointing at it or from the list:
 
@@ -281,6 +293,44 @@ On the Dec 2 recording (CAB_G_HD, 89 s, 26 m walked), the result was as follows:
   - a glass door's frame (0.66–0.80 m², likely the door at another angle than in 2022);
   - a 0.56 m² mesh fin at a counter.
 - With LOD2 instead of LOD0, two more false Missing came from simplification triangles in mid-air.
+
+**Benchmark.** `Editor/ChangeBenchmark.cs` scores the detector on the Dec 2 recording with known edits:
+
+```csharp
+TwinInspector.Editor.ChangeBenchmark.Run("clean" | "misaligned" | "open" | "wall" | "new" | "all")
+```
+
+Each case ends as **clear**, **strong hint**, **hint**, **none** or **wrong**, plus false changes and changes that were shown for a while and then withdrawn. Results are appended to `work/scans/benchmark.tsv`. Run it after any change to `ChangeDetector`. The groups:
+
+- `clean`: the recording as it is.
+- `misaligned`: six alignment errors: 5–8 cm along each axis, 7 cm diagonally, and 1–1.5° of yaw about the middle of the walk.
+- `open`: boxes of 0.2–0.8 m added to the twin only, in the open.
+- `wall`: the same boxes at a wall or in a corner.
+- `new`: furniture and a counter arm removed from the twin.
+
+Results for v1.10.0:
+
+| Case | Result |
+|---|---|
+| Clean, and all six misalignments | 0 changes, none shown for a while; 1–3 hints |
+| Open, 0.2–0.3 m | strong hint (4/4) |
+| Open, 0.4 m | 3 clear, 1 strong hint |
+| Open, 0.6–0.8 m | clear (4/4) |
+| Wall or corner, 0.2–0.3 m | 1 strong hint, 1 hint, 2 not found (tight corners) |
+| Wall or corner, 0.4 m | 3 strong hints, 1 hint |
+| Wall or corner, 0.6 m | 2 clear, 2 strong hints |
+| Wall or corner, 0.8 m | clear (4/4) |
+| Removed furniture, 0.6 and 1 m | clear |
+| Removed counter arm | clear |
+| Removed thin slice inside a counter | not found |
+
+The last one is a known limit: a New cell must have no twin cell next to it.
+
+Rules tried and dropped, with the reason:
+
+- Promoting a hint seen up close to a change: 5–8 cm misalignment made false changes.
+- Letting a wall's cells not hide what stands in front of them, for Missing: it made changes appear for a few seconds near counters, and most of the hints under misalignment.
+- Counting a box's rim as New: it turned a mesh fin into a New.
 
 ## Walking: boundary, recenter and Continue here
 

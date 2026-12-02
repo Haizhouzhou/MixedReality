@@ -57,8 +57,28 @@ namespace TwinInspector
             /// <summary>Alignment suspect: at least GateBlocks blocks known and under GateRatio of their in-view twin covered.</summary>
             public float GateRatio;
             public int GateBlocks;
+            /// <summary>Missing through the top of something against a wall: the ray goes down through a horizontal twin surface
+            /// and lands on a vertical twin surface (the wall behind) at least this far below it. Landing on the twin itself says
+            /// the room matches the twin there, so a smaller gap than EndMarginM is enough.</summary>
+            public float AnchoredMarginM;
+            /// <summary>Hints: a cluster too small for a clear change but with at least this many cells and this much surface is
+            /// shown as "look closer here", for the wearer to judge by eye. Small differences are not made changes on their
+            /// own: a few centimetres of alignment error make slivers of that size along furniture that is still there, and
+            /// nothing in the scan tells them apart from a small object reliably (replay benchmark, Dec 2).</summary>
+            public int HintMinCells;
+            public float HintMinSurfaceM2;
+            /// <summary>Rays from a head this close to a cell (metres) are close evidence.</summary>
+            public float CloseRangeM;
+            /// <summary>A hint is strong when at least CloseShare of its cells have MinRays close rays: it still differs
+            /// seen from close by. One the wearer stood close to for CloseLookS with under DropShare is dropped: it did not hold
+            /// up from close by.</summary>
+            public float CloseShare, DropShare, CloseLookS;
+            /// <summary>The wearer counts as looking at a hint within this distance of its nearest cell: well inside
+            /// CloseRangeM, so its cells do get close rays meanwhile.</summary>
+            public float LookRangeM;
             public static Parameters Default => new Parameters{EndMarginM=.3f,MinCrossing=.34f,MaxBehindM=2,MinRays=3,ClearanceCells=1,TopMarginM=.4f,
-                PersistS=5,MinCells=12,MinSurfaceM2=1,MinExtentM=.4f,MinBreadthM=.35f,PairDistanceM=3,PairSizeRatio=2.5f,StableEvaluations=2,GraceEvaluations=2,GateRatio=.5f,GateBlocks=6};
+                PersistS=5,MinCells=12,MinSurfaceM2=1,MinExtentM=.4f,MinBreadthM=.35f,PairDistanceM=3,PairSizeRatio=2.5f,StableEvaluations=2,GraceEvaluations=2,GateRatio=.5f,GateBlocks=6,
+                AnchoredMarginM=.12f,HintMinCells=5,HintMinSurfaceM2=.2f,CloseRangeM=2,CloseShare=.6f,DropShare=.3f,CloseLookS=4,LookRangeM=1.5f};
         }
 
         public sealed class Change
@@ -85,7 +105,24 @@ namespace TwinInspector
             public Vector3 Top => new Vector3((Min.x + Max.x) * .5f, (Min.y + Max.y) * .5f, Max.z);
         }
 
-        sealed class Evidence { public int Rays; public Vector3 FirstHead; public bool Confirmed; }
+        /// <summary>A place that may have changed but is too small to say from afar: the wearer should look closer.</summary>
+        public sealed class Hint
+        {
+            public string Id;
+            public CandidateKind Kind;
+            public Vector3Int[] Cells;
+            public Vector3 Min, Max, Centroid;
+            public float SurfaceM2;
+            /// <summary>Share of its cells with enough close rays.</summary>
+            public float CloseShare;
+            /// <summary>It still differs seen from close by (CloseShare at least <see cref="Parameters.CloseShare"/>).</summary>
+            public bool Strong;
+            /// <summary>Seconds the wearer spent close to it.</summary>
+            public float LookedS;
+            public Vector3 Top => new Vector3((Min.x + Max.x) * .5f, (Min.y + Max.y) * .5f, Max.z);
+        }
+
+        sealed class Evidence { public int Rays, CloseRays; public Vector3 FirstHead; public bool Confirmed; }
         static readonly Vector3Int[] Axes = { new Vector3Int(1,0,0), new Vector3Int(-1,0,0), new Vector3Int(0,1,0), new Vector3Int(0,-1,0), new Vector3Int(0,0,1), new Vector3Int(0,0,-1) };
 
         public readonly Parameters P;
@@ -98,9 +135,18 @@ namespace TwinInspector
         readonly HashSet<Vector3Int> dirty = new HashSet<Vector3Int>();
         List<Change> parts = new List<Change>();
         readonly List<Change> changes = new List<Change>();
+        List<Hint> hints = new List<Hint>();
+        readonly List<Hint> shownHints = new List<Hint>();
+        /// <summary>Hints looked at from close by without being confirmed: not offered again while their cells stay.</summary>
+        readonly HashSet<Vector3Int> lookedCells = new HashSet<Vector3Int>();
         int twinCells = -1, serial;
+        Vector3 lastHead; bool hasHead; float lastEvaluation = float.NaN; string hintSignature = "";
 
         public IReadOnlyList<Change> Changes => changes;
+        /// <summary>Places to look at from closer by (not yet looked at, not changes).</summary>
+        public IReadOnlyList<Hint> Hints => shownHints;
+        /// <summary>Diagnostics: the last evaluation's clusters that were neither a change nor a hint, and why.</summary>
+        public readonly List<string> Rejected = new List<string>();
         /// <summary>Most of the scanned area does not match the twin: the twin is probably misaligned; show nothing.</summary>
         public bool AlignmentSuspect { get; private set; }
         public int Evaluations { get; private set; }
@@ -143,6 +189,8 @@ namespace TwinInspector
             }
             bool wentThrough = false; // went through a twin surface before the end
             bool past = false; // beyond the cell where the ray ended
+            // The ray lands on a vertical twin surface (a wall): the room matches the twin where it ends.
+            bool anchored = (coverage.Faces(end) & 15) != 0;
             for (int guard = 0; guard < 256; guard++)
             {
                 int k = next.x < next.y ? (next.x < next.z ? 0 : 2) : (next.y < next.z ? 1 : 2);
@@ -155,11 +203,11 @@ namespace TwinInspector
                 {
                     // In front of the end: a twin surface the ray went clearly through (a thick wall: each of its cells).
                     // Any twin cell it did not clearly pass ends the ray; nothing is claimed about the end then.
-                    if (!Crossed(faces, Center(cell), head, point, direction, false)) return;
+                    if (!Crossed(faces, Center(cell), head, point, direction, false) && !(anchored && TopAboveEnd(faces, Center(cell), head, point, direction))) return;
                     o.Free.TryGetValue(cell, out int n); o.Free[cell] = n + 1; wentThrough = true; continue;
                 }
                 // Behind the end, the first twin cell: did the ray stop clearly in front of it, with nothing twin before?
-                if (!wentThrough && Crossed(faces, Center(cell), head, point, direction, true)) o.Stopped.Add(end);
+                if (!wentThrough && (Crossed(faces, Center(cell), head, point, direction, true) || (faces & 15) != 0 && Vector3.Distance(point, Center(cell)) <= P.EndMarginM + CellM && AboveTwinFloor(end, point))) o.Stopped.Add(end);
                 return;
             }
         }
@@ -178,6 +226,26 @@ namespace TwinInspector
             return false;
         }
 
+        /// <summary>Anchored Missing: a horizontal twin surface the ray went down through, at least AnchoredMarginM above where it
+        /// landed on a wall. The top of something that stood against a wall.</summary>
+        bool TopAboveEnd(byte faces, Vector3 center, Vector3 head, Vector3 point, Vector3 direction)
+            => (faces & ScanCoverage.Up) != 0 && direction.z <= -P.MinCrossing && head.z > center.z && center.z - point.z >= P.AnchoredMarginM;
+
+        /// <summary>New against a wall: the ray stopped just in front of a wall of the twin, too close to it for the depth rule,
+        /// but at least EndMarginM over the twin's horizontal surface below, with no twin cell between: the top or front of
+        /// something new standing at the wall. (Not used where nothing of the twin is right behind: a hole in the old scan.)</summary>
+        bool AboveTwinFloor(Vector3Int end, Vector3 point)
+        {
+            int depth = Mathf.CeilToInt(P.MaxBehindM / CellM);
+            for (int i = 1; i <= depth; i++)
+            {
+                var below = end - new Vector3Int(0, 0, i);
+                byte faces = coverage.Faces(below); if (faces == 0) continue;
+                return (faces & ScanCoverage.Up) != 0 && point.z - Center(below).z >= P.EndMarginM;
+            }
+            return false;
+        }
+
         /// <summary>Takes one observation (after <see cref="ScanCoverage.Apply"/>): the chunk's present cells, the ray evidence,
         /// and the scene-mesh cells the coverage just confirmed.</summary>
         public void Apply(ScanCoverage.Observation o, List<Vector3Int> confirmed)
@@ -189,6 +257,7 @@ namespace TwinInspector
                 foreach (var cell in cells) { present.TryGetValue(cell, out int n); present[cell] = n + 1; if (n == 0) dirty.Add(cell); }
                 chunks[o.Id] = (o.Sequence, cells);
             }
+            lastHead = o.HeadTwin; hasHead = true;
             if (o.Free != null) foreach (var pair in o.Free) Count(through, pair.Key, pair.Value, o.HeadTwin);
             if (o.Stopped != null) foreach (var cell in o.Stopped) Count(stopped, cell, 1, o.HeadTwin);
             if (confirmed != null) foreach (var cell in confirmed) { dirty.Add(cell); for (int f = 0; f < 6; f++) dirty.Add(cell + Axes[f]); }
@@ -198,6 +267,7 @@ namespace TwinInspector
         {
             if (!map.TryGetValue(cell, out var e)) map.Add(cell, e = new Evidence { FirstHead = head });
             e.Rays += rays;
+            if (Vector3.Distance(head, Center(cell)) <= P.CloseRangeM) e.CloseRays += rays;
             if (e.Confirmed || e.Rays < P.MinRays) return;
             if (Vector3.Distance(head, Center(cell)) <= coverage.P.ConfirmRangeM || Vector3.Distance(head, e.FirstHead) >= coverage.P.BaselineM)
             { e.Confirmed = true; dirty.Add(cell); }
@@ -220,28 +290,50 @@ namespace TwinInspector
         public void Clear()
         {
             chunks.Clear(); present.Clear(); through.Clear(); stopped.Clear(); newSince.Clear(); missingSince.Clear(); dirty.Clear();
-            parts.Clear(); changes.Clear(); AlignmentSuspect = false;
+            parts.Clear(); changes.Clear(); hints.Clear(); shownHints.Clear(); lookedCells.Clear(); AlignmentSuspect = false; hasHead = false; lastEvaluation = float.NaN; hintSignature = "";
         }
 
-        bool IsNew(Vector3Int cell)
-            => present.ContainsKey(cell) && coverage.Confirmed(cell) && stopped.TryGetValue(cell, out var e) && e.Confirmed && Clear(cell);
+        bool IsNew(Vector3Int cell) => Stopped(cell) && Clear(cell);
+        bool Stopped(Vector3Int cell) => present.ContainsKey(cell) && coverage.Confirmed(cell) && stopped.TryGetValue(cell, out var e) && e.Confirmed;
+        bool InBand(Vector3Int cell)
+        {
+            var p = coverage.P; float z = Center(cell).z;
+            return z >= p.DatumZ - p.BandBelowM + p.CellM && z <= p.DatumZ + p.BandAboveM - P.TopMarginM;
+        }
         bool IsMissing(Vector3Int cell)
             => through.TryGetValue(cell, out var e) && e.Confirmed && coverage.IsTwin(cell) && !present.ContainsKey(cell) && !coverage.SeenAlong(cell);
+
+        /// <summary>Diagnostics: what the detector knows about one cell.</summary>
+        public string Explain(Vector3Int cell)
+        {
+            string E(Dictionary<Vector3Int,Evidence> map) => map.TryGetValue(cell, out var e) ? $"{e.Rays}/{e.CloseRays}{(e.Confirmed ? "c" : "")}" : "-";
+            return $"{cell} twin={coverage.Faces(cell)} present={present.ContainsKey(cell)} confirmed={coverage.Confirmed(cell)} through={E(through)} stopped={E(stopped)} clear={Clear(cell)} seenAlong={coverage.SeenAlong(cell)} new={newSince.ContainsKey(cell)} missing={missingSince.ContainsKey(cell)}";
+        }
 
         /// <summary>In the part of the height band whose twin neighbours are all known, and no twin cell close by.</summary>
         bool Clear(Vector3Int cell)
         {
             if (clear.TryGetValue(cell, out bool value)) return value;
-            var p = coverage.P; float z = Center(cell).z;
-            value = z >= p.DatumZ - p.BandBelowM + p.CellM && z <= p.DatumZ + p.BandAboveM - P.TopMarginM;
+            value = InBand(cell);
             int r = P.ClearanceCells;
             for (int x = -r; value && x <= r; x++) for (int y = -r; value && y <= r; y++) for (int w = -r; value && w <= r; w++)
-                if (coverage.IsTwin(cell + new Vector3Int(x, y, w))) value = false;
+                if (Blocks(new Vector3Int(x, y, w), coverage.Faces(cell + new Vector3Int(x, y, w)))) value = false;
             clear[cell] = value; return value;
         }
 
+        /// <summary>A twin cell this far off keeps a New cell out when the cell lies in front of one of its surfaces (off along
+        /// an axis the twin cell faces on): there the New cell could be that surface, misaligned. A twin cell beside it, off
+        /// only along its surface (the floor next to the foot of a cabinet), does not.</summary>
+        static bool Blocks(Vector3Int offset, byte faces)
+        {
+            if (faces == 0) return false;
+            if (offset == Vector3Int.zero) return true;
+            for (int i = 0; i < 3; i++) if (offset[i] != 0 && (faces & (3 << (2 * i))) != 0) return true;
+            return false;
+        }
+
         /// <summary>Brings the cell states up to date, clusters them and tracks the clusters. Call about once a second.</summary>
-        /// <returns>Whether the list of changes (ids, kinds or cells) is different.</returns>
+        /// <returns>Whether the changes or hints (ids, kinds, cells) are different.</returns>
         public bool Evaluate(float now)
         {
             Evaluations++;
@@ -262,15 +354,20 @@ namespace TwinInspector
             var summary = coverage.Summarize();
             AlignmentSuspect = summary.Known >= P.GateBlocks && summary.Ratio < P.GateRatio;
 
-            var found = new List<Change>();
-            Cluster(newSince, CandidateKind.New, now, found);
-            Cluster(missingSince, CandidateKind.Missing, now, found);
+            var found = new List<Change>(); var maybe = new List<Hint>(); Rejected.Clear();
+            Cluster(newSince, CandidateKind.New, now, found, maybe);
+            Cluster(missingSince, CandidateKind.Missing, now, found, maybe);
             parts = Follow(parts, found, now);
-            string before = Signature(changes);
+            float dt = float.IsNaN(lastEvaluation) ? 0 : Mathf.Clamp(now - lastEvaluation, 0, 2); lastEvaluation = now;
+            hints = FollowHints(hints, maybe, dt);
+            string before = Signature(changes) + hintSignature;
             changes.Clear();
             Pair(parts, changes);
             changes.Sort((a, b) => b.AreaM2 != a.AreaM2 ? b.AreaM2.CompareTo(a.AreaM2) : string.CompareOrdinal(a.Id, b.Id));
-            return Signature(changes) != before;
+            var text = new System.Text.StringBuilder("|");
+            foreach (var h in shownHints) text.Append(h.Id).Append(':').Append(h.Cells.Length).Append(h.Strong ? "s" : "").Append('/');
+            hintSignature = text.ToString();
+            return Signature(changes) + hintSignature != before;
         }
 
         static void Track(Dictionary<Vector3Int,float> since, Vector3Int cell, bool on, float now)
@@ -279,8 +376,10 @@ namespace TwinInspector
             else if (!since.ContainsKey(cell)) since.Add(cell, now);
         }
 
-        void Cluster(Dictionary<Vector3Int,float> since, CandidateKind kind, float now, List<Change> found)
+        void Cluster(Dictionary<Vector3Int,float> since, CandidateKind kind, float now, List<Change> found, List<Hint> maybe)
         {
+            int smallest = Mathf.Min(P.MinCells, P.HintMinCells);
+            var evidence = kind == CandidateKind.New ? stopped : through;
             var cells = new HashSet<Vector3Int>();
             foreach (var pair in since) if (now - pair.Value >= P.PersistS) cells.Add(pair.Key);
             var queue = new Queue<Vector3Int>(); var member = new List<Vector3Int>();
@@ -297,13 +396,55 @@ namespace TwinInspector
                         if (cells.Remove(n)) queue.Enqueue(n);
                     }
                 }
-                if (member.Count < P.MinCells) continue;
+                if (member.Count < smallest) continue;
                 var change = Describe(member.ToArray(), kind);
-                if (change.Shape.x < P.MinExtentM - 1e-3f || change.Shape.y < P.MinBreadthM - 1e-3f) continue;
-                if (change.SurfaceM2 < P.MinSurfaceM2 - 1e-4f) continue;
-                if (!NearScanned(change)) continue;
-                found.Add(change);
+                string Why(string reason) => FormattableString.Invariant($"{kind} {member.Count} cells {change.SurfaceM2:F2} m² shape {change.Shape.x:F2}/{change.Shape.y:F2} at ({change.Centroid.x:F1}, {change.Centroid.y:F1}, {change.Centroid.z:F1}): {reason}");
+                if (!NearScanned(change)) { Rejected.Add(Why("not near a scanned block")); continue; }
+                if (member.Count >= P.MinCells && change.Shape.x >= P.MinExtentM - 1e-3f && change.Shape.y >= P.MinBreadthM - 1e-3f && change.SurfaceM2 >= P.MinSurfaceM2 - 1e-4f)
+                { found.Add(change); continue; }
+                // Too small to tell: a place for the wearer to look at.
+                int close = 0; foreach (var c in change.Cells) if (evidence.TryGetValue(c, out var ev) && ev.CloseRays >= P.MinRays) close++;
+                float share = close / (float)change.Cells.Length;
+                if (member.Count < P.HintMinCells || change.SurfaceM2 < P.HintMinSurfaceM2 - 1e-4f) Rejected.Add(Why(FormattableString.Invariant($"too small for a hint, close {share:P0}")));
+                else maybe.Add(new Hint { Kind = kind, Cells = change.Cells, Min = change.Min, Max = change.Max, Centroid = change.Centroid, SurfaceM2 = change.SurfaceM2, CloseShare = share, Strong = share >= P.CloseShare });
             }
+        }
+
+        /// <summary>Keeps hints' ids and how long the wearer was close to each; one looked at long enough that did not hold up
+        /// from close by is dropped, and its cells are not hinted at again.</summary>
+        List<Hint> FollowHints(List<Hint> previous, List<Hint> found, float dt)
+        {
+            var result = new List<Hint>(); var taken = new HashSet<Hint>();
+            shownHints.Clear();
+            foreach (var hint in found)
+            {
+                bool looked = false; foreach (var c in hint.Cells) if (lookedCells.Contains(c)) { looked = true; break; }
+                if (looked) continue;
+                var cells = new HashSet<Vector3Int>(hint.Cells); Hint best = null; int bestShared = 0;
+                foreach (var old in previous)
+                {
+                    if (old.Kind != hint.Kind || taken.Contains(old)) continue;
+                    int shared = 0; foreach (var c in old.Cells) if (cells.Contains(c)) shared++;
+                    if (shared > bestShared || bestShared == 0 && shared == 0 && Vector3.Distance(old.Centroid, hint.Centroid) < .5f) { best = old; bestShared = Mathf.Max(shared, bestShared); }
+                }
+                if (best != null) { taken.Add(best); hint.Id = best.Id; hint.LookedS = best.LookedS; }
+                else hint.Id = "hint-" + (++serial).ToString("D5");
+                if (hasHead && Nearest(hint.Cells, lastHead) <= P.LookRangeM) hint.LookedS += dt;
+                if (hint.LookedS >= P.CloseLookS && hint.CloseShare < P.DropShare)
+                {
+                    foreach (var c in hint.Cells) lookedCells.Add(c);
+                    Rejected.Add(FormattableString.Invariant($"{hint.Kind} hint {hint.Id} {hint.Cells.Length} cells at ({hint.Centroid.x:F1}, {hint.Centroid.y:F1}): looked at from close by, did not hold up (close {hint.CloseShare:P0})"));
+                    continue;
+                }
+                result.Add(hint); shownHints.Add(hint);
+            }
+            return result;
+        }
+
+        float Nearest(Vector3Int[] cells, Vector3 head)
+        {
+            float best = float.MaxValue; foreach (var c in cells) best = Mathf.Min(best, Vector3.Distance(head, Center(c)));
+            return best;
         }
 
         Change Describe(Vector3Int[] cells, CandidateKind kind)
@@ -353,12 +494,13 @@ namespace TwinInspector
             return new Vector3((float)e1, (float)e2, (float)e3);
         }
 
-        /// <summary>Only where the wearer has scanned: a Scanned block under the cluster or next to it.</summary>
+        /// <summary>Only where the wearer has scanned: a Scanned or Partial block under the cluster or next to it. (Its cells
+        /// already needed rays seen from close by or from two places; the block's state adds that the twin there was looked at.)</summary>
         bool NearScanned(Change change)
         {
             var low = coverage.BlockOf(change.Min); var high = coverage.BlockOf(change.Max - Vector3.one * (CellM * .5f));
             for (int x = low.x - 1; x <= high.x + 1; x++) for (int y = low.y - 1; y <= high.y + 1; y++)
-                if (coverage.State(new Vector2Int(x, y)) == BlockState.Scanned) return true;
+                if (coverage.State(new Vector2Int(x, y)) is BlockState.Scanned or BlockState.Partial) return true;
             return false;
         }
 

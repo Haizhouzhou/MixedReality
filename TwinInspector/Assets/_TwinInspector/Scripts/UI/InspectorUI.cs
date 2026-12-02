@@ -405,7 +405,9 @@ namespace TwinInspector
                 {
                     var s=c.Coverage.Summarize();text=L.Format("text.compareStatus012",s.ScannedM2,s.PartialM2,s.Ratio*100);
                     if(app.Changes.AlignmentSuspect)text+="\n"+L.Get("text.compareAlignSuspect");
-                    else {int added=0,missing=0,moved=0;foreach(var x in app.Changes.Candidates){if(x.kind==CandidateKind.New)added++;else if(x.kind==CandidateKind.Missing)missing++;else moved++;}text+="\n"+L.Format("text.compareChanges012",added,missing,moved);}
+                    else {int added=0,missing=0,moved=0;foreach(var x in app.Changes.Candidates){if(x.hint)continue;if(x.kind==CandidateKind.New)added++;else if(x.kind==CandidateKind.Missing)missing++;else moved++;}text+="\n"+L.Format("text.compareChanges0123",added,missing,moved,app.Changes.HintCount);}
+                    // Nothing is claimed where the scan did not reach: say how much next to it is still open.
+                    if(s.UncheckedM2>=1)text+="\n"+L.Format("text.compareUnchecked0",s.UncheckedM2);
                     if(s.NoTwin>0)text+="\n"+L.Format("text.compareNoTwin0",s.NoTwin);
                 }
                 if(c.Recording){var t=System.TimeSpan.FromSeconds(c.RecordingSeconds);text+="\n"+L.Format("text.recording01",c.RecordingBytes/1048576f,$"{(int)t.TotalMinutes}:{t.Seconds:00}");}
@@ -514,7 +516,7 @@ namespace TwinInspector
             foreach(var candidate in app.Changes.Candidates)
             {
                 var captured=candidate;float distance=Vector3.Distance(app.Viewer.transform.position,candidate.CentroidWorld(app.Root));
-                panel.Row(L.Format("text.01F1MCandidate2F1M",AnnotationTypes.Prefix(candidate.Type),distance,candidate.area_m2),n++*56,()=>{app.Changes.Select(captured);LookAt(captured.CentroidWorld(app.Root),L.Get("page.annotate.candidate"));Show("picker");},app.Changes.Selected==candidate,rows);
+                panel.Row(L.Format(candidate.hint?"text.01F1MHint2F1M":"text.01F1MCandidate2F1M",AnnotationTypes.Prefix(candidate.Type),distance,candidate.area_m2),n++*56,()=>{app.Changes.Select(captured);LookAt(captured.CentroidWorld(app.Root),L.Get("page.annotate.candidate"));Show("picker");},app.Changes.Selected==candidate,rows);
                 var text=rows.GetChild(rows.childCount-1).GetComponentInChildren<TMP_Text>();text.fontSize=16;text.enableAutoSizing=true;text.fontSizeMin=16;text.fontSizeMax=16;text.rectTransform.anchoredPosition=new Vector2(12,-7);text.rectTransform.sizeDelta=new Vector2(408,44);
             }
             if(app.Annotations.Selected!=null)

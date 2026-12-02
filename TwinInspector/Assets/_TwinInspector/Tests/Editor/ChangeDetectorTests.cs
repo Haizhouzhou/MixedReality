@@ -197,6 +197,52 @@ namespace TwinInspector.Tests
             Assert.That(walk.Changes, Is.Empty, Describe(walk.Changes));
         }
 
+        [Test] public void ASmallRemovedBoxIsAHintToCheck()
+        {
+            // 0.4 × 0.4 × 0.6 m: too small to be sure of from the scene mesh, so a place to look at, not a change.
+            var box = B(3, 3, 0, 3.4f, 3.4f, .6f);
+            var walk = new Walk(With(Room(), box), Room());
+            walk.Loop(); walk.Wait(8);
+            Assert.That(walk.Changes, Is.Empty, Describe(walk.Changes));
+            var hints = walk.Detector.Hints;
+            Assert.That(hints.Count(h => h.Kind == CandidateKind.Missing && h.Centroid.x > 2.7f && h.Centroid.x < 3.7f && h.Centroid.y > 2.7f && h.Centroid.y < 3.7f), Is.EqualTo(1),
+                string.Join("; ", hints.Select(h => $"{h.Kind} {h.Cells.Length} at {h.Centroid}")));
+        }
+
+        [Test] public void ACabinetGoneFromAgainstAWallIsMissing()
+        {
+            // Its back to the long wall: the rays through its top end on the wall right behind it.
+            var cabinet = B(4.5f, 5.4f, 0, 5.5f, 6, .9f);
+            var walk = new Walk(With(Room(), cabinet), Room());
+            walk.Loop(); walk.Wait(8);
+            var changes = walk.Changes;
+            Assert.That(changes.Count, Is.EqualTo(1), Describe(changes));
+            Assert.That(changes[0].Kind, Is.EqualTo(CandidateKind.Missing));
+            Assert.That(Inside(changes[0], cabinet), Is.True, Describe(changes));
+        }
+
+        [Test] public void ACabinetNewAgainstAWallIsNew()
+        {
+            var cabinet = B(4.5f, 5.4f, 0, 5.5f, 6, .9f);
+            var walk = new Walk(Room(), With(Room(), cabinet));
+            walk.Loop(); walk.Wait(8);
+            var changes = walk.Changes;
+            Assert.That(changes.Count, Is.EqualTo(1), Describe(changes));
+            Assert.That(changes[0].Kind, Is.EqualTo(CandidateKind.New));
+            Assert.That(Inside(changes[0], cabinet), Is.True, Describe(changes));
+        }
+
+        [Test] public void WhereTheWalkStoppedShortIsUnchecked()
+        {
+            // Only the left half of the room, from close to the left wall: the blocks next to what was scanned are open.
+            var walk = new Walk(Room(), Room());
+            for (float y = 1; y <= 5; y += .5f) walk.At(new Vector3(1.2f, y, 1.6f));
+            walk.Wait(6);
+            var s = walk.Coverage.Summarize();
+            Assert.That(s.UncheckedM2, Is.GreaterThan(0), $"scanned {s.ScannedM2} partly {s.PartialM2} unchecked {s.UncheckedM2}");
+            Assert.That(walk.Changes, Is.Empty, Describe(walk.Changes));
+        }
+
         [Test] public void AHoleInTheTwinIsNotNew()
         {
             // The old scan missed a 1.6 m wide stretch of the long wall: what the headset sees there is not a change.

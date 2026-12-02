@@ -307,7 +307,9 @@ namespace TwinInspector
             return b.Ratio >= P.PartialRatio ? BlockState.Partial : BlockState.Unscanned;
         }
 
-        public struct Summary { public int Known, Scanned, Partial, NoTwin; public float ScannedM2, PartialM2, Ratio; }
+        /// <summary>UncheckedM2: unscanned blocks right next to a scanned or partly scanned one, where the wearer stopped
+        /// short: no change can be claimed there.</summary>
+        public struct Summary { public int Known, Scanned, Partial, NoTwin, Unchecked; public float ScannedM2, PartialM2, UncheckedM2, Ratio; }
         public Summary Summarize()
         {
             var s = new Summary(); int view = 0, cov = 0; float area = P.BlockM * P.BlockM;
@@ -321,6 +323,14 @@ namespace TwinInspector
                 else if (state == BlockState.Partial) { s.Partial++; s.PartialM2 += area; }
             }
             s.Ratio = view == 0 ? 0 : cov / (float)view;
+            foreach (var pair in blocks)
+            {
+                if (State(pair.Value) != BlockState.Unscanned) continue;
+                bool edge = false;
+                for (int x = -1; x <= 1 && !edge; x++) for (int y = -1; y <= 1 && !edge; y++)
+                    edge = (x != 0 || y != 0) && State(pair.Key + new Vector2Int(x, y)) is BlockState.Scanned or BlockState.Partial;
+                if (edge) { s.Unchecked++; s.UncheckedM2 += area; }
+            }
             return s;
         }
 

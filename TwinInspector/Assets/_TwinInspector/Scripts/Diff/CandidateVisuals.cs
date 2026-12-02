@@ -5,7 +5,8 @@ using UnityEngine;
 namespace TwinInspector
 {
     /// <summary>Auto compare candidates in 3D: a marker with type and size above each change, and its cells as translucent
-    /// boxes in the type colour (a moved object: where it was, and where it is now in the New colour).</summary>
+    /// boxes in the type colour (a moved object: where it was, and where it is now in the New colour). A hint (a small
+    /// difference to look at) has fainter boxes and a "to check" marker.</summary>
     public sealed class CandidateVisuals : MonoBehaviour
     {
         public sealed class Visual {public Candidate Candidate;public AnnotationMarker Marker;public RegionPatch Patch,Paired;public int Built=-1;}
@@ -27,11 +28,13 @@ namespace TwinInspector
                     item=new Visual{Marker=marker,Patch=Patch("Candidate cells "+c.id),Paired=Patch("Candidate new place "+c.id)};visuals.Add(c.id,item);
                 }
                 var change=app.Changes.ChangeOf(c);
-                if(change!=null&&item.Built!=c.chunk_or_tile_version)
+                int version=c.chunk_or_tile_version*2+(c.hint?1:0);
+                if(change!=null&&item.Built!=version)
                 {
-                    item.Built=c.chunk_or_tile_version;
+                    item.Built=version;
                     var toLocal=item.Patch.transform.worldToLocalMatrix*app.Root.WorldToTwinMatrix.inverse;
-                    BuildCells(item.Patch,change.Cells,app.Changes.CellM,toLocal,AnnotationTypes.Colour(c.Type),.3f);
+                    // A hint is fainter: a place to look at, not a change yet.
+                    BuildCells(item.Patch,change.Cells,app.Changes.CellM,toLocal,AnnotationTypes.Colour(c.Type),c.hint?(c.strong?.2f:.12f):.3f);
                     if(change.PairedCells!=null)BuildCells(item.Paired,change.PairedCells,app.Changes.CellM,toLocal,AnnotationTypes.Colour(AnnotationType.New),.3f);
                     else BuildCells(item.Paired,new Vector3Int[0],app.Changes.CellM,toLocal,Color.clear,0);
                 }

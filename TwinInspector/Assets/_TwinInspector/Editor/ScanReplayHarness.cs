@@ -36,6 +36,11 @@ namespace TwinInspector.Editor
             public string JsonPath;
             /// <summary>Stop after this many seconds of recording.</summary>
             public float Until = float.MaxValue;
+            /// <summary>Called at the end with the detector and coverage, for diagnostics.</summary>
+            public Action<ChangeDetector, ScanCoverage> Inspect;
+            /// <summary>Applied in twin space after every recorded alignment: a deliberately wrong alignment, to test that alignment
+            /// error does not turn into changes.</summary>
+            public Matrix4x4 Misalign = Matrix4x4.identity;
         }
 
         public static void SaveTwin(ScanCoverage coverage, string path)
@@ -75,13 +80,17 @@ namespace TwinInspector.Editor
                 else
                 {
                     var min = Vector3Int.FloorToInt(e.Min / cellM); var max = Vector3Int.FloorToInt(e.Max / cellM);
+                    // The box's real surface (sides and top), shared by its surface cells: a small box is not a cell-sized one.
+                    var size = e.Max - e.Min; float surface = 2 * (size.x + size.y) * size.z + size.x * size.y; int faceCells = 0;
+                    for (int x = min.x; x <= max.x; x++) for (int y = min.y; y <= max.y; y++) for (int z = min.z; z <= max.z; z++)
+                        if (x == min.x || x == max.x || y == min.y || y == max.y || z == max.z) faceCells++;
                     for (int x = min.x; x <= max.x; x++) for (int y = min.y; y <= max.y; y++) for (int z = min.z; z <= max.z; z++)
                     {
                         byte faces = 0;
                         if (x == min.x) faces |= 2; if (x == max.x) faces |= 1; if (y == min.y) faces |= 8; if (y == max.y) faces |= 4; if (z == max.z) faces |= ScanCoverage.Up;
                         if (faces == 0) continue;
                         var key = new Vector3Int(x, y, z); twin.TryGetValue(key, out byte old); twin[key] = (byte)(old | faces); changed++;
-                        twinArea.TryGetValue(key, out float a); twinArea[key] = a + cellM * cellM;
+                        twinArea.TryGetValue(key, out float a); twinArea[key] = a + surface / Mathf.Max(1, faceCells);
                     }
                 }
                 report.AppendLine($"edit {e.Name}: {(e.Add ? "added" : "removed")} {changed} twin cells in {e.Min}..{e.Max}");
@@ -97,6 +106,9 @@ namespace TwinInspector.Editor
             Vector3 viewedAt = new Vector3(float.NaN, 0, 0), sweptAt = new Vector3(float.NaN, 0, 0);
             float nextEvaluation = 0, now = 0; int sequence = 0, observations = 0, clears = 0, views = 0;
             var firstSeen = new Dictionary<string, float>();
+            // Every change shown at some point, as it was when last shown: one that comes and goes is still seen by the wearer.
+            var ever = new Dictionary<string, ChangeDetector.Change>(); var everFrom = new Dictionary<string, float>(); var everUntil = new Dictionary<string, float>();
+            void Remember() { foreach (var c in detector.Changes) { ever[c.Id] = c; if (!everFrom.ContainsKey(c.Id)) everFrom[c.Id] = now; everUntil[c.Id] = now; } }
 
             void Observe(string id, Vector3[] vertices)
             {
@@ -113,7 +125,7 @@ namespace TwinInspector.Editor
                 switch (r.Type)
                 {
                     case ScanRecordType.Alignment:
-                        matrix = r.Matrix;
+                        matrix = options.Misalign * r.Matrix;
                         if (aligned && hasHead)
                         {
                             float moved = Vector3.Distance(matrix.MultiplyPoint3x4(head), reference.MultiplyPoint3x4(head));
@@ -146,18 +158,22 @@ namespace TwinInspector.Editor
                 }
                 if (now >= nextEvaluation)
                 {
-                    nextEvaluation = now + 1; detector.Evaluate(now);
+                    nextEvaluation = now + 1; detector.Evaluate(now); Remember();
                     foreach (var c in detector.Changes) if (!firstSeen.ContainsKey(c.Id)) firstSeen[c.Id] = now;
                 }
             }
             // A few more seconds standing still at the end, so the last changes settle.
-            for (int i = 0; i < 6; i++) { now += 1; detector.Evaluate(now); foreach (var c in detector.Changes) if (!firstSeen.ContainsKey(c.Id)) firstSeen[c.Id] = now; }
+            for (int i = 0; i < 6; i++) { now += 1; detector.Evaluate(now); Remember(); foreach (var c in detector.Changes) if (!firstSeen.ContainsKey(c.Id)) firstSeen[c.Id] = now; }
 
+            options.Inspect?.Invoke(detector, coverage);
             var s = coverage.Summarize();
             report.AppendLine(F($"time {now:F1} s, observations {observations}, views {views}, clears {clears}, run {(DateTime.Now - started).TotalSeconds:F1} s"));
             report.AppendLine(F($"blocks known {s.Known}, scanned {s.Scanned}, partial {s.Partial}, no twin {s.NoTwin}, ratio {s.Ratio:P0}; alignment suspect {detector.AlignmentSuspect}"));
             report.AppendLine(F($"cells present {detector.PresentCells}, through {detector.ThroughCells}, stopped {detector.StoppedCells}, pending new {detector.NewCells}, pending missing {detector.MissingCells}"));
-            report.AppendLine($"changes {detector.Changes.Count}:");
+            var final = new HashSet<string>(); foreach (var c in detector.Changes) final.Add(c.Id);
+            foreach (var c in ever.Values)
+                if (!final.Contains(c.Id)) report.AppendLine(F($"  shown for a while: {c.Kind} {c.Id} cells {c.Cells.Length} surface {c.SurfaceM2:F2} m² at ({c.Centroid.x:F1}, {c.Centroid.y:F1}) from {everFrom[c.Id]:F0} s to {everUntil[c.Id]:F0} s"));
+            report.AppendLine($"changes {detector.Changes.Count}, hints {detector.Hints.Count}:");
             foreach (var c in detector.Changes)
             {
                 report.AppendLine(F($"  {c.Kind,-8} {c.Id,-34} cells {c.Cells.Length,4}{(c.PairedCells != null ? "+" + c.PairedCells.Length : "")}  area {c.AreaM2:F2} m²  centre ({c.Centroid.x:F1}, {c.Centroid.y:F1}, {c.Centroid.z:F1})  size {c.Extent.x:F1}×{c.Extent.y:F1}×{c.Extent.z:F1} m  shape {c.Shape.x:F2}/{c.Shape.y:F2}/{c.Shape.z:F2}  surface {c.SurfaceM2:F2} m²  first {(firstSeen.TryGetValue(c.Id, out float f) ? f : -1):F0} s"));
@@ -169,12 +185,18 @@ namespace TwinInspector.Editor
                     report.AppendLine(F($"           now at ({m.x:F1}, {m.y:F1}, {m.z:F1})  size {e.x:F1}×{e.y:F1}×{e.z:F1} m"));
                 }
             }
+            foreach (var h in detector.Hints)
+                report.AppendLine(F($"  hint {h.Kind,-8} {h.Id,-12} cells {h.Cells.Length,4}  surface {h.SurfaceM2:F2} m²  centre ({h.Centroid.x:F1}, {h.Centroid.y:F1}, {h.Centroid.z:F1})  close share {h.CloseShare:P0}{(h.Strong ? " strong" : "")}  looked {h.LookedS:F0} s"));
             if (options.JsonPath != null)
             {
                 var list = new List<object>();
                 float[][] Centres(Vector3Int[] cells) => cells == null ? null : Array.ConvertAll(cells, c => new[] { (c.x + .5f) * cellM, (c.y + .5f) * cellM, (c.z + .5f) * cellM });
-                foreach (var c in detector.Changes) list.Add(new { id = c.Id, kind = c.Kind.ToString(), centre = new[] { c.Centroid.x, c.Centroid.y, c.Centroid.z }, cells = Centres(c.Cells), paired = Centres(c.PairedCells) });
-                File.WriteAllText(options.JsonPath, Newtonsoft.Json.JsonConvert.SerializeObject(new { cell_m = cellM, changes = list }));
+                foreach (var c in detector.Changes) list.Add(new { id = c.Id, kind = c.Kind.ToString(), surface = c.SurfaceM2, centre = new[] { c.Centroid.x, c.Centroid.y, c.Centroid.z }, cells = Centres(c.Cells), paired = Centres(c.PairedCells) });
+                var everList = new List<object>();
+                foreach (var c in ever.Values) everList.Add(new { id = c.Id, kind = c.Kind.ToString(), surface = c.SurfaceM2, centre = new[] { c.Centroid.x, c.Centroid.y, c.Centroid.z }, cells = Centres(c.Cells), from = everFrom[c.Id], until = everUntil[c.Id] });
+                var hintList = new List<object>();
+                foreach (var h in detector.Hints) hintList.Add(new { id = h.Id, kind = h.Kind.ToString(), surface = h.SurfaceM2, close_share = h.CloseShare, strong = h.Strong, centre = new[] { h.Centroid.x, h.Centroid.y, h.Centroid.z }, cells = Centres(h.Cells) });
+                File.WriteAllText(options.JsonPath, Newtonsoft.Json.JsonConvert.SerializeObject(new { cell_m = cellM, changes = list, hints = hintList, ever = everList }));
             }
             if (options.ImagePath != null) { Draw(options.ImagePath, coverage, detector, twin, path, matrix, options.Edits); report.AppendLine("image " + options.ImagePath); }
             return report.ToString();
