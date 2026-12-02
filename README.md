@@ -146,7 +146,7 @@ The v1.3 build was checked on 23 October 2026 (Europe/Paris).
 
 The build reports 354 warnings: 353 from Inference Engine shaders (including unsupported compute variants) and one existing Pipeline Editor-service warning. TwinInspector scripts have zero warnings. SAM stays disabled; these package warnings and device behavior still require evaluation before enabling it. No headset was connected during this verification. Physical hand/controller tracking, near poke, both-eye rendering, runtime OpenXR logs, anchor relocalization and device performance still need a headset acceptance run. The **72 FPS minimum, 90 FPS target and 300-draw-call budget are targets, not measured results**.
 
-Full-detail space data (HG Main Hall, HG E3 Hall, HG E7 Hall, CAB Main Hall) is published as zips in the [`data-2026-10-24` release](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-10-24); see [Download space data](TwinInspector/README.md#download-space-data-from-github-releases) for the transfer steps.
+Full-detail space data (HG Main Hall, HG E3 Hall, HG E7 Hall, CAB Main Hall, CAB G Floor and CAB G Floor HD with its offline object labels) and the offline SAM 2.1 segmentation of CAB_G_HD are published as zips in the [`data-2026-12-02` release](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-12-02); see [Download space data](TwinInspector/README.md#download-space-data-from-github-releases) for the transfer steps.
 
 Detailed [test evidence](TwinInspector/docs/evidence/), [screenshots](TwinInspector/docs/screenshots/) and the [device acceptance procedure](TwinInspector/README.md#device-acceptance-run) are included in the repository.
 

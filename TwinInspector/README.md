@@ -117,7 +117,7 @@ Grant the camera, scene-understanding and hand-tracking permissions. For marker 
 
 ### Download space data from GitHub Releases
 
-Full-detail space data is not stored in Git. Release [`data-2026-10-24`](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-10-24) holds one zip per space; each contains a folder named by the space id, with `manifest.json`, all LOD tiles and `LICENSE.txt` (CC BY-SA 4.0, LaMAR).
+Full-detail space data is not stored in Git. Release [`data-2026-12-02`](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-12-02) holds one zip per space; each contains a folder named by the space id, with `manifest.json`, all LOD tiles and `LICENSE.txt` (CC BY-SA 4.0, LaMAR). The four Main Hall/E3/E7 zips are unchanged from `data-2026-10-24`.
 
 | Asset | Space | Headset folder | Tiles | Size |
 |---|---|---|---|---|
@@ -125,6 +125,11 @@ Full-detail space data is not stored in Git. Release [`data-2026-10-24`](https:/
 | `twin-HG_E3_Hall.zip` | HG E3 Hall (external only) | `HG_E3_Hall` | 28 | 26.5 MB |
 | `twin-HG_E7_Hall.zip` | HG E7 Hall (external only) | `HG_E7_Hall` | 28 | 20.1 MB |
 | `twin-CAB_MainHall.zip` | CAB Main Hall (full detail) | `CAB_MainHall` | 8 | 12.8 MB |
+| `twin-CAB_G.zip` | CAB G Floor (external only) | `CAB_G` | 21 | 24.9 MB |
+| `twin-CAB_G_HD.zip` | CAB G Floor HD (external only, with offline object labels `tiles/<id>/objects_lod2.bin`) | `CAB_G_HD` | 21 | 34.9 MB |
+| `sam-CAB_G_HD.zip` | Offline SAM 2.1 segmentation of CAB_G_HD (64 objects, superpoint merge and the earlier per-mask merge, previews) | – | – | 2.1 MB |
+
+The object labels let Select object in the twin pick a CAB_G_HD object in about 0.1 s without running SAM on the headset; they come from `tools/segment_twin_sam.py` (masks, merge, ship) and travel with the tiles, so `push_space.py CAB_G_HD` installs them.
 
 HG E3 Hall and HG E7 Hall stay greyed out in the app until their data is transferred; the other two also work from their built-in LOD2 copies. To install the data, connect and authorize the headset, install and launch the app once, then from the repository root:
 
@@ -134,7 +139,7 @@ mkdir -p work/release && cd work/release
 shasum -a 256 -c SHA256SUMS.txt
 for z in twin-*.zip; do unzip -oq "$z" -d ../twin; done
 cd ../..
-for space in HG_MainHall HG_E3_Hall HG_E7_Hall CAB_MainHall; do python3 -I tools/push_space.py "$space"; done
+for space in HG_MainHall HG_E3_Hall HG_E7_Hall CAB_MainHall CAB_G CAB_G_HD; do python3 -I tools/push_space.py "$space"; done
 ```
 
 Each zip unpacks to `work/twin/<id>`, the same place the pipeline writes, so the Editor also loads them in full detail. `push_space.py` needs only Python 3 and `adb`; it finds `adb` on the `PATH` or in Unity Hub's Android module, otherwise pass `--adb <path>` (on Windows use `py -3` and `Get-FileHash` instead of `shasum`). Reopen the app afterwards. Uninstalling the app deletes these folders; an update signed with the same key keeps them. A build from another computer is signed with that computer's debug key and Android refuses it as an update (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`): either share one keystore in Player Settings → Publishing Settings, or pull `files/` first, reinstall, and push `alignment`, `annotations`, `diff`, `logs` and `twin` back.
