@@ -350,6 +350,8 @@ namespace TwinInspector
             }
         }
         bool IsLeft(XRRayInteractor ray) => ray && ray.handedness==UnityEngine.XR.Interaction.Toolkit.Interactors.InteractorHandedness.Left;
+        /// <summary>"left", "right" or "none": whose ray the pointer follows (for diagnostics).</summary>
+        public string OwnerSide => owner ? (IsLeft(owner)?"left":"right") : "none";
         bool Available(XRRayInteractor ray)
         {
             if(!ray || !ray.isActiveAndEnabled) return false;

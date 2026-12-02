@@ -10,9 +10,10 @@ using UnityEngine;
 
 namespace TwinInspector
 {
-    /// <summary>03 Annotate → Select object. Pinch an object once: MobileSAM segments it in a twin render taken from the eye
-    /// towards that point, the hit triangles grow into the whole connected twin object (ObjectSelection.Grow), the object
-    /// lights up continuously through the twin shader (SelectionVolume), and the chosen type (Remove, Keep, Note, Missing,
+    /// <summary>03 Annotate → Select object. Pinch an object once: when the twin carries offline object labels (TwinObjects,
+    /// SAM 2.1 on the workstation) and the pinched triangle has one, that whole object is selected at once. Otherwise
+    /// MobileSAM segments it in a twin render taken from the eye towards that point and the hit triangles grow into the
+    /// whole connected twin object (ObjectSelection.Grow). The object lights up continuously through the twin shader (SelectionVolume), and the chosen type (Remove, Keep, Note, Missing,
     /// New, Changed) is stored as an annotation with that region. In Reality mode with headset depth it works on the real
     /// scene instead, independent of the twin (ObjectSelector.Reality.cs). A loop selection was tried and removed (Nov 30):
     /// drawing in the air was imprecise and easy to trigger by accident.</summary>
@@ -20,12 +21,16 @@ namespace TwinInspector
     public sealed partial class ObjectSelector : MonoBehaviour
     {
         public enum State { Idle, Waiting, Processing, Review }
-        AppBootstrap app;SamModels models;SamRunner runner;CancellationTokenSource operation;
+        AppBootstrap app;SamModels models;SamRunner runner;CancellationTokenSource operation;readonly TwinObjects offline=new TwinObjects();
+        Collider tapCollider;int tapTriangle;bool offlineLabelled;
         Vector3 eye;Quaternion eyeRotation;Vector3 tapPoint,tapNormal;
         Vector3 anchorPoint,anchorNormal;AnnotationRegion pendingRegion;
         public State Current {get;private set;}
         /// <summary>Review of a pinch that found no object: the action marks that point (what Mark a surface used to do).</summary>
         public bool PointOnly {get;private set;}
+        /// <summary>Point review after the offline labels had no object at the pinch: live recognition (MobileSAM on a twin
+        /// render, about 1.5 s) is offered instead of run, since a pinch there is often meant for a point.</summary>
+        public bool CanRecognizeLive {get;private set;}
         public bool SamAvailable {get;private set;}
         public string LastSummary {get;private set;}
         public Vector3 Size {get;private set;}
@@ -40,8 +45,10 @@ namespace TwinInspector
         }
 
         /// <summary>Start waiting for a pinch on an object. The panel stays open (it sits beside the view) so Cancel is at hand.</summary>
-        public void Begin(){if(Current==State.Processing)return;pendingRegion=null;ClearReality();app.Volume?.ShowSelected();app.Placer.Active=false;Set(State.Waiting);if(RealityAvailable)StartFeed();}
-        public void Cancel(){operation?.Cancel();pendingRegion=null;ClearReality();app.Volume?.ShowSelected();Set(State.Idle);}
+        // The state changes before the volume refresh: in Review, ShowSelected keeps the pending result, so Redraw left the
+        // previous object lit until the next pinch.
+        public void Begin(){if(Current==State.Processing)return;if(app.Style&&app.Style.Mode==ViewMode.Overlay){app.UI?.Notify(L.Get("toast.selectNeedsMode"));return;}pendingRegion=null;CanRecognizeLive=false;ClearReality();app.Placer.Active=false;Set(State.Waiting);app.Volume?.ShowSelected();}
+        public void Cancel(){operation?.Cancel();pendingRegion=null;CanRecognizeLive=false;ClearReality();Set(State.Idle);app.Volume?.ShowSelected();}
 
         void LateUpdate()
         {
@@ -55,16 +62,31 @@ namespace TwinInspector
             if(!input.HasBuildingHit){if(input.ConsumePress())Notify("toast.pointAtAVisibleTwinSurface");return;}
             if(!input.ConsumePress())return;
             eye=app.Viewer.transform.position;eyeRotation=app.Viewer.transform.rotation;tapPoint=input.BuildingHit.point;
+            tapCollider=input.BuildingHit.collider;tapTriangle=input.BuildingHit.triangleIndex;
             tapNormal=Vector3.Dot(input.BuildingHit.normal,eye-tapPoint)<0?-input.BuildingHit.normal:input.BuildingHit.normal;
             _=Process();
         }
 
-        async Task Process()
+        /// <summary>Runs live recognition for the pinch whose offline lookup found no object.</summary>
+        public void RecognizeLive(){if(Current!=State.Review||!CanRecognizeLive)return;CanRecognizeLive=false;_=Process(true);}
+
+        async Task Process(bool live=false)
         {
             RealityMode=false;Set(State.Processing);operation=new CancellationTokenSource();operation.CancelAfter(TimeSpan.FromSeconds(45));var token=operation.Token;
-            var clock=Stopwatch.StartNew();string outcome="failed";double samMs=0;int seeds=0,count=0;
+            var clock=Stopwatch.StartNew();string outcome="failed";double samMs=0;int seeds=0,count=0;string source="sam-tap";
             try
             {
+                if(!live)
+                {
+                    var known=await Offline(token);
+                    if(known!=null)
+                    {
+                        source="sam-offline";count=known.Value.result.Count;anchorPoint=tapPoint;anchorNormal=tapNormal;
+                        await Show(known.Value.request,known.Value.result,source,token);
+                        outcome="selected";return;
+                    }
+                    if(offlineLabelled){source="sam-offline";outcome="point";ReviewPoint();CanRecognizeLive=true;Changed?.Invoke();return;}
+                }
                 using var capture=new TwinCapture(eye,Quaternion.LookRotation(tapPoint-eye,Vector3.up),app.Viewer.fieldOfView);
                 var worldToClip=capture.WorldToClip;
                 ObjectSelection.Project(worldToClip,tapPoint,out var prompt,out _);
@@ -82,22 +104,59 @@ namespace TwinInspector
                 if(seeds<6){outcome="point";ReviewPoint();return;}
                 var result=await Task.Run(()=>ObjectSelection.Grow(request),token);token.ThrowIfCancellationRequested();count=result.Count;
                 if(result.Count<4){outcome="point";ReviewPoint();return;}
-                pendingRegion=await Region(request,result,"sam-tap",token);
-                var world=new List<Vector3>(result.Count*3);
-                foreach(var tile in request.Tiles)if(result.Triangles.TryGetValue(tile.Id,out var ids))foreach(int t in ids)for(int j=0;j<3;j++)world.Add(tile.Vertices[tile.Triangles[t*3+j]]);
-                await app.Volume.ShowAsync(world,token);
-                Size=result.WorldBounds.size;LastSummary=FormattableString.Invariant($"{Size.x:F1} × {Size.z:F1} × {Size.y:F1} m");
-                outcome="selected";PointOnly=false;Set(State.Review);
+                await Show(request,result,source,token);
+                outcome="selected";
             }
             // A worker interrupted mid-schedule is not reused (as in ObjectPicker).
             catch(OperationCanceledException){outcome="cancelled";runner?.Dispose();runner=null;}
             catch(Exception error){DevLog.Write("Select object failed: "+error);Notify("toast.noObjectFound");runner?.Dispose();runner=null;}
             finally
             {
-                DevLog.Write(FormattableString.Invariant($"Select object result={outcome} sam={SamAvailable} mask={runner?.LastChoice} scores={(runner?.LastScores==null?"":string.Join("/",runner.LastScores.Select(s=>s.ToString("F2",System.Globalization.CultureInfo.InvariantCulture))))} sam_ms={samMs:F0} total_ms={clock.Elapsed.TotalMilliseconds:F0} seeds={seeds} triangles={count} size={Size.x:F2}x{Size.z:F2}x{Size.y:F2}"));
+                DevLog.Write(FormattableString.Invariant($"Select object result={outcome} source={source} sam={SamAvailable} mask={runner?.LastChoice} scores={(runner?.LastScores==null?"":string.Join("/",runner.LastScores.Select(s=>s.ToString("F2",System.Globalization.CultureInfo.InvariantCulture))))} sam_ms={samMs:F0} total_ms={clock.Elapsed.TotalMilliseconds:F0} seeds={seeds} triangles={count} size={Size.x:F2}x{Size.z:F2}x{Size.y:F2}"));
                 operation?.Dispose();operation=null;
                 if(Current==State.Processing)Set(State.Waiting);
             }
+        }
+
+        async Task Show(ObjectSelection.Request request,ObjectSelection.Result result,string source,CancellationToken token)
+        {
+            pendingRegion=await Region(request,result,source,token);
+            var world=new List<Vector3>(result.Count*3);
+            foreach(var tile in request.Tiles)if(result.Triangles.TryGetValue(tile.Id,out var ids))foreach(int t in ids)for(int j=0;j<3;j++)world.Add(tile.Vertices[tile.Triangles[t*3+j]]);
+            await app.Volume.ShowAsync(world,token);
+            Size=result.WorldBounds.size;LastSummary=FormattableString.Invariant($"{Size.x:F1} × {Size.z:F1} × {Size.y:F1} m");
+            PointOnly=false;Set(State.Review);
+        }
+
+        /// <summary>The pinched object from the twin's offline labels: every loaded LOD2 triangle with the pinched triangle's
+        /// object id. Null when the twin has no labels or the pinched triangle has none (floor, wall, or an object SAM 2.1 did
+        /// not find); MobileSAM then runs as before. Tiles whose collision is not loaded (far away) cannot contribute.</summary>
+        async Task<(ObjectSelection.Request request,ObjectSelection.Result result)?> Offline(CancellationToken token)
+        {
+            offlineLabelled=false;
+            if(!tapCollider||tapTriangle<0)return null;
+            TileHandle pinched=null;
+            foreach(var tile in app.Loader.Tiles)if(tile.Collision&&tapCollider.transform.IsChildOf(tile.Collision.transform)){pinched=tile;break;}
+            if(pinched==null)return null;
+            var labels=await offline.LabelsAsync(app.Loader.DataRoot,pinched.Data,token);token.ThrowIfCancellationRequested();
+            if(labels==null||tapTriangle>=labels.Length)return null;
+            offlineLabelled=true;
+            if(labels[tapTriangle]<0)return null;
+            int id=labels[tapTriangle];
+            var request=new ObjectSelection.Request();var result=new ObjectSelection.Result();bool first=true;
+            foreach(var tile in app.Loader.Tiles.ToArray())
+            {
+                if(!tile.Collision)continue;
+                var own=await offline.LabelsAsync(app.Loader.DataRoot,tile.Data,token);token.ThrowIfCancellationRequested();
+                if(own==null||!tile.Collision)continue;
+                var picked=new List<int>();for(int t=0;t<own.Length;t++)if(own[t]==id)picked.Add(t);
+                if(picked.Count==0||!TryTileMesh(tile.Data.id,out var world,out var triangles)||triangles.Length!=own.Length*3)continue;
+                request.Tiles.Add(new ObjectSelection.Tile{Id=tile.Data.id,Vertices=world,Triangles=triangles});
+                result.Triangles[tile.Data.id]=picked.ToArray();result.Count+=picked.Count;
+                foreach(int t in picked)for(int j=0;j<3;j++){var p=world[triangles[t*3+j]];if(first){result.WorldBounds=new Bounds(p,Vector3.zero);first=false;}else result.WorldBounds.Encapsulate(p);}
+            }
+            DevLog.Write($"Select object offline object={id} tiles={request.Tiles.Count} triangles={result.Count}");
+            return result.Count<4?null:(request,result);
         }
 
         /// <summary>Rays through the mask (and loop) from the capture eye; the hit triangles seed the growth, their depths
@@ -191,7 +250,7 @@ namespace TwinInspector
         /// <summary>Nothing to select there (open floor, a wall, or something that is not in the twin): offer to mark the point.</summary>
         void ReviewPoint()
         {
-            pendingRegion=null;PointOnly=true;anchorPoint=tapPoint;anchorNormal=tapNormal;Size=Vector3.zero;LastSummary="";
+            pendingRegion=null;PointOnly=true;CanRecognizeLive=false;anchorPoint=tapPoint;anchorNormal=tapNormal;Size=Vector3.zero;LastSummary="";
             app.Volume?.Hide();Set(State.Review);
         }
         /// <summary>Stores the selection as an annotation of this type, at the object's visible point nearest the prompt
@@ -227,7 +286,9 @@ namespace TwinInspector
             return x1<0?Rect.MinMaxRect(0,0,1024,1024):Rect.MinMaxRect(x0*4,y0*4,(x1+1)*4,(y1+1)*4);
         }
         void Notify(string key){if(app&&app.UI)app.UI.Notify(L.Get(key));}
-        void Set(State state){Current=state;if(state==State.Idle)StopFeed();Changed?.Invoke();}
+        // The camera runs only from a pinch until the selection ends: kept open while pointing, the ray stopped following the
+        // hand (device test Dec 2) and the camera-in-use dot stayed on.
+        void Set(State state){Current=state;if(state==State.Idle||state==State.Waiting)StopFeed();Changed?.Invoke();}
         void OnDestroy()
         {
             operation?.Cancel();ClearReality();DestroyPointer();

@@ -82,7 +82,10 @@ namespace TwinInspector
             if(!app||!app.Ready)return;
             if(app.Selector&&app.Selector.Current==ObjectSelector.State.Review)return;
             var item=app.Annotations.Selected;var region=item?.region;
-            if(region?.kind=="reality"&&region.cells_twin!=null){ShowReality(item);return;}
+            // Only an annotation of the current view mode lights up. A Reality-mode object shows its cells only in Reality;
+            // with the twin in view (Overlay) it is just its marker (Dec 2: no coloured box over the twin).
+            if(item!=null&&!item.VisibleIn(app.Style.Mode)){Hide();return;}
+            if(region?.kind=="reality"&&region.cells_twin!=null){if(app.Style.Mode!=ViewMode.Passthrough)Hide();else ShowReality(item);return;}
             if(region==null||region.kind!="object"||region.triangles==null){Hide();return;}
             if(on&&shownId==item.id&&shownType==item.Kind)return;
             var world=new List<Vector3>();var refs=new List<AnnotationRegion.TriangleReference>{region.triangles};

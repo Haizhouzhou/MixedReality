@@ -11,7 +11,8 @@ namespace TwinInspector
         bool hasLensCenter, scanView, selectionShown, captureVisible;
         public ViewMode Mode { get; private set; }=ViewMode.Overlay;
         public float Blend { get; private set; }=.45f;
-        public bool Technical { get; private set; }=true;
+        /// <summary>False (Colour) when a twin loads; the Technical line style is a choice in View.</summary>
+        public bool Technical { get; private set; }
         public bool Lens { get; private set; }
         public float LensRadius { get; private set; }=1.5f;
         public float DatumZ { get; private set; }
@@ -34,6 +35,7 @@ namespace TwinInspector
             if(Mode==ViewMode.Twin && mode!=ViewMode.Twin) app?.Roam?.LeaveTwin();
             Mode=mode; if(mode==ViewMode.Twin) app?.Roam?.EnterTwin(); Apply();
             app?.Anchors?.SuspendForRoaming(mode==ViewMode.Twin);
+            app?.Volume?.ShowSelected(); // each mode lights up only its own annotations
         }
         public void SetBlend(float value) { Blend=Mathf.Clamp01(value); Apply(); }
         public void SetTechnical(bool value) { Technical=value; Apply(); }

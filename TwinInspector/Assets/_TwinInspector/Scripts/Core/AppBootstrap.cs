@@ -28,6 +28,7 @@ namespace TwinInspector
         bool starting, applicationFocused=true, systemInFront;
         int viewerMask; Color viewerBackground;
         TaskCompletionSource<TwinSpace> spaceChoice;
+        TaskCompletionSource<bool> scanChoice;
         public static AppBootstrap Instance { get; private set; }
         public bool Ready { get; private set; }
         public bool Starting => starting;
@@ -38,6 +39,8 @@ namespace TwinInspector
         /// <summary>The space chosen at start-up; null until chosen and again after a failed start.</summary>
         public TwinSpace Space { get; private set; }
         public bool ChoosingSpace => spaceChoice != null;
+        /// <summary>Asking Go scan / Cancel: nothing of the twin is loaded yet, even when a saved alignment exists.</summary>
+        public bool AskingScan => scanChoice != null;
         public Camera Viewer => viewer;
         public Settings Config => settings;
         public ARMeshManager MeshManager => meshManager;
@@ -76,8 +79,13 @@ namespace TwinInspector
 #endif
             cameraManager.enabled = false; anchorManager.enabled = false; planeManager.enabled = false; imageManager.enabled = false; meshManager.enabled = false;
             session.enabled = !Application.isEditor;
+            // The scene camera clears to paper (opaque), which showed as a white world from launch until the twin loaded.
+            // Start transparent so the room shows through; the twin's view modes set their own background later.
+            viewer.clearFlags = CameraClearFlags.SolidColor;
+            viewer.backgroundColor = Application.isEditor ? new Color(.35f,.35f,.34f,1) : Color.clear;
             actions.Enable();
             Input = gameObject.AddComponent<InputRouter>(); Input.Initialize(origin,viewer);
+            if(!origin.GetComponent<HandsOnTop>()) origin.gameObject.AddComponent<HandsOnTop>(); // hands and rays over the panels and the twin
             if(Application.isEditor) gameObject.AddComponent<EditorDesktopDriver>().Initialize(this);
         }
         async void Start() => await InitializeAsync();
@@ -101,6 +109,7 @@ namespace TwinInspector
                 await RequestPermissionsAsync();
                 if (!Application.isEditor)
                 {
+                    cameraManager.enabled = true; // passthrough while tracking starts, not after
                     float deadline = Time.realtimeSinceStartup + 30;
                     while (ARSession.state < ARSessionState.Ready && Time.realtimeSinceStartup < deadline)
                     { lifetime.Token.ThrowIfCancellationRequested(); await Task.Yield(); }
@@ -121,6 +130,15 @@ namespace TwinInspector
                     using (lifetime.Token.Register(() => spaceChoice?.TrySetCanceled()))
                     { EnsureUI(); UI.Show("space"); Space = await spaceChoice.Task; }
                     spaceChoice = null;
+                }
+                // Ask before loading anything of the space, saved alignment or not, so no model shows until the answer.
+                bool scan = false;
+                if (!Space.IsNone && settings.AutoAlignAtStart && !Application.isEditor)
+                {
+                    scanChoice = new TaskCompletionSource<bool>();
+                    using (lifetime.Token.Register(() => scanChoice?.TrySetCanceled()))
+                    { EnsureUI(); UI.Show("scanConfirm"); scan = await scanChoice.Task; }
+                    scanChoice = null;
                 }
                 if (UI) UI.Show("setup"); // loading status, without Retry while starting
                 DevLog.Write("Space: "+Space.id+" ("+Space.scan+")");
@@ -144,6 +162,7 @@ namespace TwinInspector
                 AutoAlign = gameObject.AddComponent<AutoAlignment>(); AutoAlign.Initialize(this);
                 Placer = gameObject.AddComponent<AnnotationPlacer>(); Placer.Initialize(Root,Annotations,viewer,Input);
                 gameObject.AddComponent<SwissReticle>().Initialize(this);
+                gameObject.AddComponent<CenterHint>().Initialize(this);
                 Roam=gameObject.AddComponent<HandLocomotion>(); Roam.Initialize(this);
                 Feedback=gameObject.AddComponent<MicroFeedback>(); Feedback.Initialize();
                 Performance = gameObject.AddComponent<PerfHud>(); Performance.Initialize(Loader,settings);
@@ -159,10 +178,9 @@ namespace TwinInspector
                 Ready = true; Status = Space.name+(Loader.Manifest.demo ? " · built-in data" : " · Region "+Loader.Manifest.region.name+" · external data");
                 EnsureUI(); UI.Show("setup");
                 DevLog.Write("Ready: "+Status);
-                // Without a persistent anchor the saved pose is only right when the app starts where it was aligned:
-                // align from the room itself instead. Continue here already carried the pose across its restart.
+                // Go scan (asked before loading) aligns from the room itself; Cancel keeps any saved alignment.
                 if (Space.IsNone) { Style.SetMode(ViewMode.Passthrough); UI.Notify(L.Get("toast.noTwinLoaded")); }
-                else if (settings.AutoAlignAtStart && !Application.isEditor && !Anchors.PersistentRestored && SceneSource != null)
+                else if (scan && SceneSource != null)
                 { AutoAlign.BeginAutomatic(); UI.Show("auto"); UI.Notify(L.Get("toast.autoAlignAtStart")); }
                 DevLog.Write("Tracking space: "+TrackingSpace.Describe());
             }
@@ -218,6 +236,9 @@ namespace TwinInspector
             bool usable(TwinSpace s) => TwinPaths.Available(settings, s);
             spaceChoice.TrySetResult(space != null && usable(space) ? space : Spaces.Default(settings.DefaultSpace, usable));
         }
+
+        /// <summary>Answer the Go scan question asked before the twin loads.</summary>
+        public void AnswerScan(bool scan) => scanChoice?.TrySetResult(scan);
 
         void EnsureUI() { if (!UI) { UI = gameObject.AddComponent<InspectorUI>(); UI.Initialize(this); } }
         async Task RequestPermissionsAsync()

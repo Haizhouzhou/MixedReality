@@ -13,6 +13,12 @@ namespace TwinInspector
         public float[] position_twin, normal_twin;
         public DevicePose device_pose_twin;
         public AnnotationRegion region;
+        /// <summary>Where it was made: "reality" (Reality mode, the real room) or "twin" (Twin or Overlay). Reality mode shows
+        /// only reality annotations, Twin mode only twin ones, Overlay both (Dec 2). Older files have none: a Reality-mode
+        /// object region counts as reality, everything else as twin.</summary>
+        public string view;
+        [Newtonsoft.Json.JsonIgnore] public bool Reality => view == "reality" || string.IsNullOrEmpty(view) && region?.kind == "reality";
+        public bool VisibleIn(ViewMode mode) => mode == ViewMode.Overlay || (mode == ViewMode.Passthrough) == Reality;
         [Serializable] public sealed class DevicePose { public float[] position, rotation_quat_xyzw; }
         public AnnotationType Kind => Enum.TryParse(type, true, out AnnotationType value) ? value : AnnotationType.Note;
     }

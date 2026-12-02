@@ -48,6 +48,9 @@ for tile in demo["tiles"]:
     dest = args.destination / relative
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(args.source / relative, dest)
+    labels = (args.source / relative).with_name("objects_lod2.bin")  # offline SAM objects (segment_twin_sam.py ship)
+    if labels.is_file():
+        shutil.copy2(labels, dest.with_name(labels.name))
 expected={Path(t['files']['2']).as_posix() for t in demo['tiles']}
 for stale in (args.destination/'tiles').glob('*/lod*.glb'):
     if stale.relative_to(args.destination).as_posix() not in expected:
