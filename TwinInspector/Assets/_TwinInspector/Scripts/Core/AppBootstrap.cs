@@ -45,7 +45,9 @@ namespace TwinInspector
         public Settings Config => settings;
         public ARMeshManager MeshManager => meshManager;
         public ISceneSurfaceSource SceneSource { get; set; }
-        public DiffEngine Diff { get; private set; }
+        /// <summary>Auto compare's change candidates (list, markers, confirm, dismiss).</summary>
+        public ChangeCandidates Changes { get; private set; }
+        public ScanCompare Compare { get; private set; }
         public XROrigin Origin => origin;
         public DesignTokens Tokens { get; private set; }
         public TwinRoot Root { get; private set; }
@@ -173,7 +175,8 @@ namespace TwinInspector
                 Depth = gameObject.AddComponent<EnvironmentDepth>(); Depth.Initialize(this);
                 Selector = gameObject.AddComponent<ObjectSelector>(); Selector.Initialize(this);
                 if(!Application.isEditor) {var source=gameObject.AddComponent<SceneSurfaceSource>();source.Initialize(meshManager);SceneSource=source;}
-                Diff=gameObject.AddComponent<DiffEngine>();Diff.Initialize(this);
+                Compare=gameObject.AddComponent<ScanCompare>();Compare.Initialize(this);
+                Changes=gameObject.AddComponent<ChangeCandidates>();Changes.Initialize(this);
                 gameObject.AddComponent<CandidateVisuals>().Initialize(this);
                 Ready = true; Status = Space.name+(Loader.Manifest.demo ? " · built-in data" : " · Region "+Loader.Manifest.region.name+" · external data");
                 EnsureUI(); UI.Show("setup");
@@ -223,7 +226,7 @@ namespace TwinInspector
             if(Root) Destroy(Root.gameObject);
             // Explicit nulls: callers use ?. which does not see destroyed Unity objects as null.
             Root=null; Loader=null; Anchors=null; Style=null; Manual=null; Markers=null; AutoAlign=null; Placer=null; Performance=null;
-            Probes=null; Calibration=null; Picker=null; Selector=null; Volume=null; Depth=null; Roam=null; Feedback=null; Diff=null; SceneSource=null; Annotations=null;
+            Probes=null; Calibration=null; Picker=null; Selector=null; Volume=null; Depth=null; Roam=null; Feedback=null; Changes=null; Compare=null; SceneSource=null; Annotations=null;
         }
 
         /// <summary>Answer the start-up question; null or an unknown id opens the configured default space.</summary>

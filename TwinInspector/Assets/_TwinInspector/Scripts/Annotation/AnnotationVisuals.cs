@@ -45,7 +45,7 @@ namespace TwinInspector
                 Rank(marker,null);
             }
             var candidates=app.GetComponent<CandidateVisuals>();
-            if(candidates)foreach(var item in candidates.Items)if(app.Diff.Visible&&!app.Diff.Paused&&app.Style.PlacementVisible(item.Candidate.CentroidWorld(root))) {item.Marker.Present(app.Viewer);Rank(item.Marker,item.Candidate);}
+            if(candidates)foreach(var item in candidates.Items)if(app.Changes.Shown(item.Candidate)) {item.Marker.Present(app.Viewer);Rank(item.Marker,item.Candidate);}
             void Rank(AnnotationMarker marker,Candidate candidate)
             {
                 if(!app.Input.Valid || app.Input.OverUI || app.Manual.Active || app.Roam.Moving) return;
@@ -62,7 +62,7 @@ namespace TwinInspector
             HoveredCandidate=bestCandidate;
             if(hovered!=best)
             { if(hovered) hovered.Hover(false); hovered=best; if(hovered) { hovered.Hover(true); app.Feedback.Hover(); } }
-            if(hovered && !app.Placer.Active && app.Input.ConsumePress()) { if(bestCandidate!=null)app.Diff.Select(bestCandidate);else store.Select(hovered.Id); app.Feedback.Confirm(); app.UI.Show("picker"); }
+            if(hovered && !app.Placer.Active && app.Input.ConsumePress()) { if(bestCandidate!=null)app.Changes.Select(bestCandidate);else store.Select(hovered.Id); app.Feedback.Confirm(); app.UI.Show("picker"); }
         }
     }
 }

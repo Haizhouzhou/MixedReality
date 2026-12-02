@@ -20,7 +20,8 @@ namespace TwinInspector
             if(!app || !app.Input) return;
 #if UNITY_EDITOR
             // One simulator per loaded space; Teardown clears SceneSource when the space changes.
-            if(app.Ready && app.SceneSource==null) {var simulator=new GameObject("Editor scene surface simulator").AddComponent<EditorSceneSurfaceSimulator>();app.SceneSource=simulator;_ = simulator.InitializeAsync(app);}
+            // A scan recording chosen under TwinInspector > Scan replay takes the simulator's place.
+            if(app.Ready && app.SceneSource==null && !StartReplay()) {var simulator=new GameObject("Editor scene surface simulator").AddComponent<EditorSceneSurfaceSimulator>();app.SceneSource=simulator;_ = simulator.InitializeAsync(app);}
 #endif
             bool desktop=app.Input.Desktop;
             if(poseDriver) poseDriver.enabled=!desktop;
@@ -64,6 +65,36 @@ namespace TwinInspector
             GUI.color=new Color(.949f,.945f,.925f); GUI.DrawTexture(new Rect(12,Screen.height-60,650,48),Texture2D.whiteTexture); GUI.color=Color.white;
             GUI.Label(new Rect(20,Screen.height-56,630,44),L.Format("desktop.hint",MoveSpeed),style);
         }
+#if UNITY_EDITOR
+        /// <summary>EditorPrefs keys shared with the Scan replay menu.</summary>
+        public const string ReplayPathKey="TwinInspector.ScanReplay.Path", ReplaySpeedKey="TwinInspector.ScanReplay.Speed";
+        string replaySwitchedFor;
+        /// <returns>True when a chosen recording now drives the scene source (or the right space is being loaded for it).</returns>
+        bool StartReplay()
+        {
+            string path=UnityEditor.EditorPrefs.GetString(ReplayPathKey,"");
+            if(string.IsNullOrEmpty(path)) return false;
+            if(!System.IO.File.Exists(path)) { DevLog.Write("Scan replay: recording not found, using the simulator: "+path); UnityEditor.EditorPrefs.DeleteKey(ReplayPathKey); return false; }
+            var go=new GameObject("Scan replay"); var replay=go.AddComponent<ScanReplaySource>();
+            try { replay.Initialize(app,path); }
+            catch(System.Exception e) { DevLog.Write("Scan replay failed, using the simulator: "+e.Message); Destroy(go); UnityEditor.EditorPrefs.DeleteKey(ReplayPathKey); return false; }
+            if(replay.Header.space!=app.Space.id)
+            {
+                Destroy(go);
+                var target=app.Spaces?.Find(replay.Header.space);
+                if(target==null || !TwinPaths.Available(app.Config,target) || replaySwitchedFor==path)
+                { DevLog.Write("Scan replay: space "+replay.Header.space+" of the recording is not available here; using the simulator"); return false; }
+                replaySwitchedFor=path; DevLog.Write("Scan replay: switching to the recording's space "+replay.Header.space);
+                _=app.SwitchSpaceAsync(replay.Header.space); return true;
+            }
+            replay.Speed=UnityEditor.EditorPrefs.GetFloat(ReplaySpeedKey,1);
+            app.SceneSource=replay;
+            app.Style.SetMode(ViewMode.Passthrough);
+            if(app.Compare) app.Compare.Enabled=true;
+            app.UI?.Notify("Replay: "+System.IO.Path.GetFileName(path));
+            return true;
+        }
+#endif
         void ReleaseCursor() { flying=false; Cursor.lockState=CursorLockMode.None; Cursor.visible=true; }
         void OnDisable() { if(Application.isEditor) ReleaseCursor(); }
     }

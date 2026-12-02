@@ -212,6 +212,76 @@ Glyphs use at least 1.5° angular height at 10–30 m, independent 2° selection
 
 Current rendered comparisons and interaction evidence are in [docs/screenshots](docs/screenshots/) and [docs/evidence](docs/evidence/). Rebuilding application assets through the existing menu retains the scene wiring, materials, glyph prefab, UI layers and filtered modality rays.
 
+## Auto compare: scan coverage, changes, recording and replay
+
+03 Annotate → **Auto compare** replaces the old triangle-level change detection, which was removed. Align the twin, switch to Reality, turn Compare on and walk around:
+
+1. The headset's scene mesh is coloured by how much of each 1 m floor block has been scanned.
+2. In scanned areas, clear differences from the twin become candidates: a translucent box over their cells, with a label, in the list and in 3D.
+
+The whole twin is cut into 0.2 m cells once, in the background. It uses every tile's LOD0, from 0.3 m below to 2.5 m above the datum. LOD2 is not used here: its simplification bridges gaps with large triangles that are not in the room.
+
+**Coverage:**
+
+- **In view:** every 0.25 m the head moves, 8000 rays are cast from it. Within 4 m, the first twin cell each ray meets, and the cell right behind it, are in view. The back of a wall, the floor under a table and surfaces below the floor never are. Face normals are not used, because scanned walls are several cells thick with noisy normals.
+- **Seen:** a scene-mesh cell is seen once it was reached from within 2.5 m, or from two head positions at least 0.5 m apart. A single glance from afar does not count.
+- **Covered:** an in-view twin cell is covered by a seen cell in the same place, or one cell off along the cell's surface direction or the viewing ray. One point cannot cover its whole neighbourhood.
+
+**Colours:**
+
+- **Green, scanned:** at least 70 % of a block's in-view cells are covered, and at least 10 % of its twin cells are in view.
+- **Amber, partly scanned:** at least 10 % are covered.
+- **Blue, no twin data:** the scan saw surfaces where the twin has almost none, such as holes in the 2022 model.
+- **Grey:** not yet scanned.
+
+**Changes** (`Scripts/Compare/ChangeDetector.cs`) compare depths along rays. Every scene-mesh vertex within 4 m ends a ray from the head, and the ray is followed through the twin's cells:
+
+- **Missing:** the ray went through a twin surface, and the room was seen at least 0.3 m behind it. The surface must cross the ray at more than about 20°, so a grazing ray to a far floor does not count.
+- **New:** the ray stopped at least 0.3 m in front of the twin surface it should have reached, and no twin cell is next to where it stopped. Where the twin has nothing behind, such as a hole in the old scan, nothing is claimed.
+- **Changed:** a Missing and a New of similar size, within 3 m of each other, become one moved object. Its old place is boxed in the Changed colour, and its new place in the New colour.
+
+To report only clear differences:
+
+- A cell counts once three rays agree, seen from within 2.5 m or from two places.
+- A cell must stay New or Missing for 5 s.
+- A New cell must still be in the current mesh, so a person or a cart that left is forgotten.
+- Cells join 26-connected clusters. A cluster needs at least 12 cells, 0.4 m along its longest principal axis and 0.35 m along the next.
+- A cluster needs at least **1 m² of surface gone or added**. Missing uses the twin's triangle area; New uses cells × 0.04 m². That is about the front and top of a small cabinet. Chairs, doors left at another angle, poles, frames and mesh fins stay below it.
+- A cluster is offered only next to a green block, and only after two evaluations in a row (one per second).
+- If more than six blocks are known but under half of their in-view twin is covered, the twin is probably misaligned. Then nothing is offered, and the page says so.
+
+The list (04 List) shows candidates after the annotations. Select one by pointing at it or from the list:
+
+- **Confirm** stores it as an annotation of the chosen type. Its region is `kind: "compare"` with `cells_twin` at `cell_m`; for a moved object, the new place is in `paired_new_cells_twin`. Selecting the annotation shows the boxes again, and a confirmed change is not offered again.
+- **Dismiss** keeps a sphere around it in `files/compare/<scan>-dismissed.json`, so it is not offered again, in later sessions too. The compare page's **Restore** button forgets all dismissals.
+
+Scans pause in Twin view and while aligning. A realignment of more than 0.5 m or 5° clears them. All sizes and thresholds are the `compare*` fields of `Resources/Settings.asset`.
+
+**Recording** saves what the headset delivers to `files/scans/<space>-<time>.tirec`: scene-mesh chunks, head pose (10 Hz), alignment, view mode and compare events. Files are compressed in blocks, so a recording cut short keeps all but its last second. Copy recordings to the workstation with:
+
+```bash
+python -I tools/pull_scans.py            # all new recordings to work/scans (--latest, --list, --delete)
+```
+
+In the Editor, choose **TwinInspector → Scan replay → Choose recording…** and enter Play mode. If needed, the recording's space loads. Then the recording plays in place of the scene simulator: mesh, head and twin alignment follow the recording, and Reality and Compare switch on. The log (`logs/<date>.log`) prints coverage and changes every 10 s. The same menu restarts or pauses the replay, sets its speed (1×, 4×, 16×), toggles following the recorded head, and returns to the simulator. At 16× the replay can outrun the twin's loading, so use 1× or 4× to judge changes.
+
+**Tuning offline.** `Editor/ScanReplayHarness.cs` runs a recording through coverage and change detection without Play mode, in recording time, in about a second. It writes a report, a top view (PNG) and the changes as JSON. It needs the twin's cells once:
+
+1. Replay any recording of the space in Play mode. Once the twin is loaded, run `tools/unity/compare_twin_cache.cs` with `unity command eval_file`. It writes `work/scans/cache/<space>-lod0.twincells`.
+2. Run `tools/unity/compare_harness.cs` the same way, in or out of Play mode. Set the recording, the parameters (`o.Changes.MinSurfaceM2 = …`) and twin edits there:
+   - `Add = true` puts a box into the twin only, so it must come out Missing.
+   - `Add = false` removes twin cells, so what is really there must come out New.
+
+On the Dec 2 recording (CAB_G_HD, 89 s, 26 m walked), the result was as follows:
+
+- With no edits, it reports nothing.
+- It finds a 1 × 0.8 × 0.9 m cabinet and a 1 × 0.7 × 0.75 m table that were added to the twin only, as Missing, 2.2 and 2.1 m².
+- It finds a counter arm removed from the twin as New, 2.1 m².
+- Rejected below 1 m²:
+  - a glass door's frame (0.66–0.80 m², likely the door at another angle than in 2022);
+  - a 0.56 m² mesh fin at a counter.
+- With LOD2 instead of LOD0, two more false Missing came from simplification triangles in mid-air.
+
 ## Walking: boundary, recenter and Continue here
 
 Galaxy XR treats the app as a VR app and fades it 1.5 m from the point where it **started** (see the DEVLOG for the five passthrough experiments that did not change this). Recentring the view (touch and hold the side of the headset) and redoing the boundary in Settings do not move it; starting the app elsewhere does.

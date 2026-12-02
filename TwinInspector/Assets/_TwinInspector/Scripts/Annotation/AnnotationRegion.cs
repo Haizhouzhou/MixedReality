@@ -16,6 +16,9 @@ namespace TwinInspector
         // Reality-mode Select object (kind "reality"): the depth cells of the real object, centres in the twin frame.
         public float[][] cells_twin;
         public float cell_m;
+        // Auto compare (kind "compare"): cells_twin are the change's cell centres at cell_m; a moved object (Changed) has its
+        // old place there and its new place here.
+        public float[][] paired_new_cells_twin;
         public int views;
         [Serializable, Preserve] public sealed class TriangleReference
         {

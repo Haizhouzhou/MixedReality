@@ -49,7 +49,7 @@ namespace TwinInspector
             app.Placer.Feedback += Notify;
             app.Markers.Changed += MarkerChanged;
             app.AutoAlign.Changed += AutoAlignChanged;
-            app.Diff.Changed += DiffChanged;
+            app.Changes.Changed += DiffChanged;
             app.Picker.Changed += PickChanged;
             app.Selector.Changed += SelectorChanged;
             subscribed = true;
@@ -62,7 +62,7 @@ namespace TwinInspector
             if (app.Placer) { app.Placer.Placed -= AnnotationPlaced; app.Placer.Feedback -= Notify; }
             if (app.Markers) app.Markers.Changed -= MarkerChanged;
             if (app.AutoAlign) app.AutoAlign.Changed -= AutoAlignChanged;
-            if (app.Diff) app.Diff.Changed -= DiffChanged;
+            if (app.Changes) app.Changes.Changed -= DiffChanged;
             if (app.Picker) app.Picker.Changed -= PickChanged;
             if (app.Selector) app.Selector.Changed -= SelectorChanged;
             subscribed = false; freshAnnotations.Clear(); lastDiffSignature = null;
@@ -71,8 +71,8 @@ namespace TwinInspector
         void AnnotationPlaced() { app.Placer.Active = false; if(app.Annotations.Selected!=null)freshAnnotations.Add(app.Annotations.Selected.id); Show("picker"); }
         void DiffChanged()
         {
-            string signature=app.Diff.Visible+":"+app.Diff.Selected?.id+":"+app.Diff.Candidates.Count;
-            foreach(var c in app.Diff.Candidates)signature+="/"+c.id;
+            string signature=app.Changes.Visible+":"+app.Changes.Selected?.id+":"+app.Changes.Candidates.Count;
+            foreach(var c in app.Changes.Candidates)signature+="/"+c.id;
             if(signature==lastDiffSignature)return;lastDiffSignature=signature;
             if(page=="list"||page=="picker"||page=="display")diffRefreshPending=true;
         }
@@ -101,7 +101,7 @@ namespace TwinInspector
             if(app.Roam) app.Roam.Move(Vector2.zero);
             if(app.Ready && (target=="align" || target=="nudge" || target=="height" || target=="marker" || target=="auto" || target=="forget") && app.Style.Mode!=ViewMode.Overlay) app.Style.SetMode(ViewMode.Overlay);
             if(app.Placer) app.Placer.Active=false;
-            if(spatialStrip) spatialStrip.Select((target=="mode"||target=="display"||target=="roam")?0:target=="align"||target=="nudge"||target=="height"||target=="marker"||target=="auto"||target=="forget"||target=="scanConfirm"?1:target=="annotate"||target=="picker"||target=="select"||target=="clearConfirm"?2:target=="list"?3:SetupPages.Contains(target)?ToolStrip.SetupIndex:-1);
+            if(spatialStrip) spatialStrip.Select((target=="mode"||target=="display"||target=="roam")?0:target=="align"||target=="nudge"||target=="height"||target=="marker"||target=="auto"||target=="forget"||target=="scanConfirm"?1:target=="annotate"||target=="picker"||target=="select"||target=="clearConfirm"||target=="compare"?2:target=="list"?3:SetupPages.Contains(target)?ToolStrip.SetupIndex:-1);
             if (app.Manual) app.Manual.SetActive(target == "align" || target == "nudge" || target == "height");
             if (app.Performance) app.Performance.Visible = target == "diagnostics" || target == "performance";
             if(spatialStrip) spatialStrip.Reveal();
@@ -149,6 +149,7 @@ namespace TwinInspector
                 case "picker": PickerPage(); break;
                 case "select": SelectPage(); break;
                 case "clearConfirm": ClearConfirmPage(); break;
+                case "compare": ComparePage(); break;
                 case "diagnostics": DiagnosticsPage(); break;
                 case "guide": GuidePage(); break;
                 case "language": LanguagePage(); break;
@@ -199,7 +200,7 @@ namespace TwinInspector
         }
         void DisplayPage()
         {
-            panel.Header(L.Get("page.mode.label"),L.Get("page.display.heading"),L.Format("meta.l0D1",app.Style.LensActive?"+":"−",app.Diff.Visible?"+":"−"));
+            panel.Header(L.Get("page.mode.label"),L.Get("page.display.heading"),L.Format("meta.l0D1",app.Style.LensActive?"+":"−",app.Changes.Visible?"+":"−"));
             panel.Text(L.Get("text.twinOpacity"),24,104,432,24,19); panel.Slider(app.Style.Blend,app.Style.SetBlend,128);
             panel.Text(L.Get("text.lensRadius"),24,184,432,24,19); panel.Slider(app.Style.LensRadius,app.Style.SetLensRadius,208,.5f,5," m");
             panel.Button(L.Get("button.back"),24,264,432,()=>Show("mode"));
@@ -364,11 +365,52 @@ namespace TwinInspector
             if(app.Style.Mode==ViewMode.Overlay)
                 panel.Button(L.Get("button.selectNeedsMode"),24,104,432,()=>{Show("mode");Notify(L.Get("toast.selectNeedsMode"));});
             else panel.Button(L.Get("button.selectObject"),24,104,432,()=>{Show("select");app.Selector.Begin();},true);
-            panel.Button(L.Get(app.Diff.Visible?"button.detectOn":"button.detectOff"),24,168,432,()=>{app.Diff.Visible=!app.Diff.Visible;Render();},app.Diff.Visible);
-            panel.Text(L.Get("text.detectHint"),24,224,432,20,DesignTokens.Label);
+            panel.Button(L.Get(app.Compare.Enabled?"button.autoCompareOn":"button.autoCompareOff"),24,168,432,()=>Show("compare"),app.Compare.Enabled);
+            panel.Text(L.Get("text.compareHint"),24,224,432,20,DesignTokens.Label);
             panel.Button(L.Get("button.list"),24,248,144,()=>Show("list"));
             var clear=panel.Button(L.Get("button.clearAnnotations"),168,248,144,()=>Show("clearConfirm"));clear.interactable=app.Annotations.Items.Count>0;
             panel.Button(L.Get("button.close"),312,248,144,()=>{panel.gameObject.SetActive(false);if(spatialStrip)spatialStrip.Select(-1);});
+        }
+        /// <summary>Auto compare: colour what has been scanned (Reality), and record the scan for replay in the Editor.</summary>
+        void ComparePage()
+        {
+            var c=app.Compare;
+            panel.Header(L.Get("page.annotate.label"),L.Get("page.compare.heading"));
+            liveText=panel.Text(CompareReadout,24,100,432,64,15);liveText.overflowMode=TextOverflowModes.Truncate;
+            panel.Button(L.Get(c.Enabled?"button.compareOn":"button.compareOff"),24,168,208,()=>{
+                c.Enabled=!c.Enabled;
+                // The colours show on the scene mesh in Reality only.
+                if(c.Enabled&&app.Style.Mode!=ViewMode.Passthrough){app.Style.SetMode(ViewMode.Passthrough);Notify(L.Get("toast.compareReality"));}
+                Render();},c.Enabled);
+            panel.Button(L.Get(c.Recording?"button.recordOn":"button.recordOff"),248,168,208,()=>{
+                if(c.Recording){var name=c.StopRecording();if(name!=null)Notify(L.Format("toast.recordingSaved0",name));}else c.StartRecording();
+                Render();},c.Recording);
+            panel.Button(L.Get("button.clearScan"),24,248,144,()=>{c.ClearScan();Notify(L.Get("toast.scanCleared"));Render();});
+            int dismissedCount=app.Changes.DismissedCount;
+            var restore=panel.Button(L.Format("button.restoreDismissed0",dismissedCount),168,248,144,()=>{app.Changes.RestoreDismissed();Notify(L.Format("toast.dismissedRestored0",dismissedCount));Render();});
+            restore.interactable=dismissedCount>0;
+            panel.Button(L.Get("button.back"),312,248,144,()=>Show("annotate"));
+        }
+        string CompareReadout
+        {
+            get
+            {
+                var c=app.Compare; if(!c) return "";
+                string text;
+                if(!c.Enabled) text=L.Get("text.compareOff");
+                else if(c.PausedReason!=null) text=L.Get(c.PausedReason);
+                else if(app.SceneSource==null||app.SceneSource.Chunks.Count==0) text=L.Get("text.compareNoMesh");
+                else if(!c.TwinReady) text=L.Get("text.compareLoading");
+                else
+                {
+                    var s=c.Coverage.Summarize();text=L.Format("text.compareStatus012",s.ScannedM2,s.PartialM2,s.Ratio*100);
+                    if(app.Changes.AlignmentSuspect)text+="\n"+L.Get("text.compareAlignSuspect");
+                    else {int added=0,missing=0,moved=0;foreach(var x in app.Changes.Candidates){if(x.kind==CandidateKind.New)added++;else if(x.kind==CandidateKind.Missing)missing++;else moved++;}text+="\n"+L.Format("text.compareChanges012",added,missing,moved);}
+                    if(s.NoTwin>0)text+="\n"+L.Format("text.compareNoTwin0",s.NoTwin);
+                }
+                if(c.Recording){var t=System.TimeSpan.FromSeconds(c.RecordingSeconds);text+="\n"+L.Format("text.recording01",c.RecordingBytes/1048576f,$"{(int)t.TotalMinutes}:{t.Seconds:00}");}
+                return text;
+            }
         }
         /// <summary>Clear all annotations of this space (for testing), after a confirmation.</summary>
         void ClearConfirmPage()
@@ -437,16 +479,16 @@ namespace TwinInspector
         void PickerPage()
         {
             var item=app.Annotations.Selected;
-            var candidate=app.Diff.Selected;
+            var candidate=app.Changes.Selected;
             panel.Header(L.Get("page.annotate.label"),candidate!=null?L.Get("page.annotate.candidate"):item==null ? L.Get("page.annotate.chooseSurface") : L.Format("text.annotation0D2",item.index),candidate==null?"":L.Format("text.0F1M1F1M",candidate.area_m2,Vector3.Distance(app.Viewer.transform.position,candidate.CentroidWorld(app.Root))));
             for(int i=0;i<4;i++)
-            { var type=(AnnotationType)i; var button=panel.Button(AnnotationTypes.Prefix(type),24+(i%2)*224,104+(i/2)*64,208,() => { if(app.Diff.Selected!=null){app.Diff.PendingType=type;Render();}else app.Annotations.Retype(type); },candidate!=null?app.Diff.PendingType==type:item?.type==type.ToString().ToLowerInvariant());
+            { var type=(AnnotationType)i; var button=panel.Button(AnnotationTypes.Prefix(type),24+(i%2)*224,104+(i/2)*64,208,() => { if(app.Changes.Selected!=null){app.Changes.PendingType=type;Render();}else app.Annotations.Retype(type); },candidate!=null?app.Changes.PendingType==type:item?.type==type.ToString().ToLowerInvariant());
                 var text=button.GetComponentInChildren<TMP_Text>(); text.fontSize=16;text.fontSizeMin=16;text.fontSizeMax=16; text.rectTransform.anchoredPosition=new Vector2(48,-8); text.rectTransform.sizeDelta=new Vector2(150,32);
                 var glyph=PanelBase.Rectangle("Type glyph",button.transform,10,10,28,28).gameObject.AddComponent<AnnotationGlyph>(); glyph.Kind=type; glyph.raycastTarget=false; }
             if(candidate!=null)
             {
-                panel.Button(L.Get("button.dismiss"),24,248,208,()=>{app.Diff.Dismiss();Show("list");});
-                panel.Button(L.Get("button.confirm"),248,248,208,()=>{app.Diff.Confirm();Show("list");},true);return;
+                panel.Button(L.Get("button.dismiss"),24,248,208,()=>{app.Changes.Dismiss();Show("list");});
+                panel.Button(L.Get("button.confirm"),248,248,208,()=>{app.Changes.Confirm();Show("list");},true);return;
             }
             // Pick object (a visible surface patch from one SAM point) was replaced by 03 Annotate → Select object.
             panel.Button(L.Get("button.list"),24,248,208,() => Show("list"));
@@ -454,7 +496,7 @@ namespace TwinInspector
         }
         void ListPage()
         {
-            int candidateCount=app.Diff.Candidates.Count;
+            int candidateCount=app.Changes.Candidates.Count;
             // Only the annotations of this view mode (Reality, Twin; Overlay lists both), as on screen.
             var items=new List<Annotation>();foreach(var a in app.Annotations.Items)if(a.VisibleIn(app.Style.Mode))items.Add(a);
             panel.Header(L.Get("page.list.label"),L.Get("page.list.heading"),L.Format("meta.0D2Items1D2Cand",items.Count,candidateCount));
@@ -469,10 +511,10 @@ namespace TwinInspector
                 var row=rows.GetChild(rows.childCount-1); var text=row.GetComponentInChildren<TMP_Text>(); text.fontSize=16;text.enableAutoSizing=true;text.fontSizeMin=16;text.fontSizeMax=16; text.rectTransform.anchoredPosition=new Vector2(48,-7); text.rectTransform.sizeDelta=new Vector2(372,44);
                 var glyph=PanelBase.Rectangle("Type glyph",row,10,14,28,28).gameObject.AddComponent<AnnotationGlyph>(); glyph.Kind=item.Kind; glyph.raycastTarget=false; n++;
             }
-            foreach(var candidate in app.Diff.Candidates)
+            foreach(var candidate in app.Changes.Candidates)
             {
                 var captured=candidate;float distance=Vector3.Distance(app.Viewer.transform.position,candidate.CentroidWorld(app.Root));
-                panel.Row(L.Format("text.01F1MCandidate2F1M",AnnotationTypes.Prefix(candidate.Type),distance,candidate.area_m2),n++*56,()=>{app.Diff.Select(captured);LookAt(captured.CentroidWorld(app.Root),L.Get("page.annotate.candidate"));Show("picker");},app.Diff.Selected==candidate,rows);
+                panel.Row(L.Format("text.01F1MCandidate2F1M",AnnotationTypes.Prefix(candidate.Type),distance,candidate.area_m2),n++*56,()=>{app.Changes.Select(captured);LookAt(captured.CentroidWorld(app.Root),L.Get("page.annotate.candidate"));Show("picker");},app.Changes.Selected==candidate,rows);
                 var text=rows.GetChild(rows.childCount-1).GetComponentInChildren<TMP_Text>();text.fontSize=16;text.enableAutoSizing=true;text.fontSizeMin=16;text.fontSizeMax=16;text.rectTransform.anchoredPosition=new Vector2(12,-7);text.rectTransform.sizeDelta=new Vector2(408,44);
             }
             if(app.Annotations.Selected!=null)
@@ -598,13 +640,14 @@ namespace TwinInspector
                 nextRefresh=Time.unscaledTime+.25f;
                 if(liveText && page=="marker") liveText.text=app.Markers.DisplayStatus;
                 if(liveText && page=="auto") liveText.text=AutoAlignReadout;
+                if(liveText && page=="compare") liveText.text=CompareReadout;
                 if(liveText && (page=="diagnostics" || page=="performance")) liveText.text=DiagnosticsReadout;
             }
         }
         void OnDestroy()
         {
             L.Changed -= LanguageChanged;
-            if(app&&app.Diff)app.Diff.Changed-=DiffChanged;
+            if(app&&app.Changes)app.Changes.Changed-=DiffChanged;
             if(app&&app.Picker)app.Picker.Changed-=PickChanged;
             if(subscribed && app) { if(app.Annotations!=null) app.Annotations.Changed-=AnnotationChanged; if(app.Placer) { app.Placer.Placed-=AnnotationPlaced; app.Placer.Feedback-=Notify; } if(app.Markers) app.Markers.Changed-=MarkerChanged; if(app.AutoAlign) app.AutoAlign.Changed-=AutoAlignChanged; }
             if(panel) Destroy(panel.gameObject); if(strip) Destroy(strip.gameObject);

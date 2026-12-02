@@ -60,7 +60,7 @@ namespace TwinInspector
 
         AppBootstrap app;Texture3D texture,empty;Matrix4x4 boxFromLocal;Color tint;bool on;string shownId;AnnotationType shownType;
         CancellationTokenSource building;
-        RegionPatch realityPatch;string realityShownId;
+        RegionPatch realityPatch,pairedPatch;string realityShownId;
 
         public void Initialize(AppBootstrap application)
         {
@@ -86,6 +86,7 @@ namespace TwinInspector
             // with the twin in view (Overlay) it is just its marker (Dec 2: no coloured box over the twin).
             if(item!=null&&!item.VisibleIn(app.Style.Mode)){Hide();return;}
             if(region?.kind=="reality"&&region.cells_twin!=null){if(app.Style.Mode!=ViewMode.Passthrough)Hide();else ShowReality(item);return;}
+            if(region?.kind=="compare"&&region.cells_twin!=null){ShowCompare(item);return;}
             if(region==null||region.kind!="object"||region.triangles==null){Hide();return;}
             if(on&&shownId==item.id&&shownType==item.Kind)return;
             var world=new List<Vector3>();var refs=new List<AnnotationRegion.TriangleReference>{region.triangles};
@@ -126,9 +127,25 @@ namespace TwinInspector
             if(!realityPatch)realityPatch=new GameObject("Reality annotation cells").AddComponent<RegionPatch>();
             realityPatch.gameObject.SetActive(true);ObjectSelector.BuildCells(realityPatch,set,AnnotationTypes.Colour(item.Kind),.4f);realityShownId=item.id;
         }
+        /// <summary>An auto compare change: its cells as boxes in the type colour (a moved object: also where it is now, in the
+        /// New colour), in the twin's frame, in whichever mode the annotation shows.</summary>
+        void ShowCompare(Annotation item)
+        {
+            string key=item.id+":"+item.Kind;
+            if(realityShownId==key&&realityPatch)return;
+            Hide();
+            var region=item.region;float cell=region.cell_m>0?region.cell_m:.2f;
+            Vector3Int[] Cells(float[][] centres)=>centres==null?new Vector3Int[0]:System.Array.ConvertAll(centres,c=>new Vector3Int(Mathf.FloorToInt(c[0]/cell),Mathf.FloorToInt(c[1]/cell),Mathf.FloorToInt(c[2]/cell)));
+            RegionPatch Make(string name){var patch=new GameObject(name).AddComponent<RegionPatch>();patch.transform.SetParent(app.Root.transform,false);return patch;}
+            realityPatch=Make("Compare annotation cells");
+            var toLocal=realityPatch.transform.worldToLocalMatrix*app.Root.WorldToTwinMatrix.inverse;
+            CandidateVisuals.BuildCells(realityPatch,Cells(region.cells_twin),cell,toLocal,AnnotationTypes.Colour(item.Kind),.4f);
+            if(region.paired_new_cells_twin!=null){pairedPatch=Make("Compare annotation new place");CandidateVisuals.BuildCells(pairedPatch,Cells(region.paired_new_cells_twin),cell,toLocal,AnnotationTypes.Colour(AnnotationType.New),.4f);}
+            realityShownId=key;
+        }
         public void Hide()
         {
-            if(realityPatch){Destroy(realityPatch.gameObject);realityPatch=null;}realityShownId=null;
+            if(realityPatch){Destroy(realityPatch.gameObject);realityPatch=null;}if(pairedPatch){Destroy(pairedPatch.gameObject);pairedPatch=null;}realityShownId=null;
             building?.Cancel();on=false;shownId=null;
             Shader.SetGlobalFloat("_TwinSelectionOn",0);Shader.SetGlobalTexture("_TwinSelection",empty);
             if(app&&app.Style)app.Style.SetSelectionShown(false);
@@ -148,7 +165,7 @@ namespace TwinInspector
             building?.Cancel();
             if(app&&app.Annotations!=null)app.Annotations.Changed-=ShowSelected;
             Shader.SetGlobalFloat("_TwinSelectionOn",0);
-            if(texture)Destroy(texture);if(empty)Destroy(empty);if(realityPatch)Destroy(realityPatch.gameObject);
+            if(texture)Destroy(texture);if(empty)Destroy(empty);if(realityPatch)Destroy(realityPatch.gameObject);if(pairedPatch)Destroy(pairedPatch.gameObject);
         }
     }
 }

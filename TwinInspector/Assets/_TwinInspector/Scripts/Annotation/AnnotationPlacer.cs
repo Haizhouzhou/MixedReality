@@ -17,7 +17,7 @@ namespace TwinInspector
             if(!Active || !input || !input.Pressed || input.OverUI) return;
             var app=AppBootstrap.Instance;
             var visuals=GetComponent<AnnotationVisuals>();
-            if(visuals.HoveredCandidate!=null && input.ConsumePress()) {app.Diff.Select(visuals.HoveredCandidate);app.Feedback.Confirm();Placed?.Invoke();return;}
+            if(visuals.HoveredCandidate!=null && input.ConsumePress()) {app.Changes.Select(visuals.HoveredCandidate);app.Feedback.Confirm();Placed?.Invoke();return;}
             var hovered=visuals.Hovered;
             if(hovered && input.ConsumePress()) { store.Select(hovered.Id); app.Feedback.Confirm(); Placed?.Invoke(); return; }
             if(!input.HasBuildingHit || !app.Style.PlacementVisible(input.BuildingHit.point)) { Feedback?.Invoke(L.Get("toast.pointAtAVisibleTwinSurface")); return; }
