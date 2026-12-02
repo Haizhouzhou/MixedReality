@@ -36,7 +36,11 @@ namespace TwinInspector
             AnnotationMarker best=null; Candidate bestCandidate=null; float bestScore=float.MaxValue;
             foreach(var marker in markers.Values)
             {
-                bool show=app.Style.PlacementVisible(marker.AnchorPosition);marker.gameObject.SetActive(show);if(!show)continue;
+                // Reality annotations in Reality mode, twin ones in Twin mode, both in Overlay. Reality annotations were hidden in
+                // Reality mode before (PlacementVisible needs the twin), so they seemed gone on a later visit (Dec 2).
+                var item=marker.Item;bool reality=item!=null&&item.Reality;
+                bool show=item!=null&&item.VisibleIn(app.Style.Mode)&&(reality||app.Style.PlacementVisible(marker.AnchorPosition));
+                marker.gameObject.SetActive(show);if(!show)continue;
                 marker.Present(app.Viewer);
                 Rank(marker,null);
             }
@@ -50,7 +54,8 @@ namespace TwinInspector
                 float angle=Vector3.Angle(delta,app.Input.Aim.direction);
                 float radius=Mathf.Atan2(marker.SelectionDiameter*.5f,distance)*Mathf.Rad2Deg;
                 if(angle>radius) return;
-                if(Physics.Raycast(app.Input.Aim.origin,delta.normalized,out var obstruction,distance-.025f,InputRouter.BuildingMask,QueryTriggerInteraction.Ignore)) return;
+                // The twin hides markers behind its walls; in Reality mode the twin is not shown, so it does not.
+                if(app.Style.Mode!=ViewMode.Passthrough&&Physics.Raycast(app.Input.Aim.origin,delta.normalized,out var obstruction,distance-.025f,InputRouter.BuildingMask,QueryTriggerInteraction.Ignore)) return;
                 float score=angle-(marker==hovered?.12f:0);
                 if(score<bestScore-.0001f || Mathf.Abs(score-bestScore)<.0001f && (best==null || string.CompareOrdinal(marker.Id,best.Id)<0)) { best=marker; bestScore=score;bestCandidate=candidate; }
             }

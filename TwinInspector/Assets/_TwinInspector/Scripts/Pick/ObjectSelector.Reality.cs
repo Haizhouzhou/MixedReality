@@ -41,6 +41,32 @@ namespace TwinInspector
 
         bool RealityAvailable=>app.Style.Mode==ViewMode.Passthrough&&app.SceneSource!=null;
 
+        /// <summary>The line CenterHint shows in the middle of the view (a string key), or null. Waiting: the room or the spot
+        /// under the ray is still being scanned (no scene mesh there yet; Dec 2: "nothing to select here" read as final).
+        /// Processing: hold still for the camera, then working. Selected: "selected, hold still" for a moment, and again while
+        /// a further view is added.</summary>
+        public string HintKey
+        {
+            get
+            {
+                if(!app||!app.Ready||!app.Input||!RealityAvailable)return null;
+                if(Current==State.Waiting)
+                {
+                    if(app.SceneSource.Chunks.Count==0)return "hint.noScan";
+                    return app.Input.Valid&&!app.Input.OverUI&&!PointerValid?"hint.nothingHere":null;
+                }
+                if(Current==State.Processing&&RealityMode)return hint??"hint.working";
+                if(Current==State.Review&&RealityMode&&!Confirmed)
+                {
+                    if(addingView)return "hint.addingView";
+                    if(Time.unscaledTime-selectedAt<SelectedHintSeconds)return "hint.selected";
+                }
+                return null;
+            }
+        }
+        string hint;bool addingView;float selectedAt=-10;
+        public const float SelectedHintSeconds=1.5f;
+
         /// <summary>Every frame while waiting in Reality mode: hand ray against the scene mesh, drawn as line and dot.</summary>
         void UpdatePointer()
         {
@@ -51,6 +77,7 @@ namespace TwinInspector
             pointerLine.enabled=active;pointerDot.gameObject.SetActive(active&&PointerValid);
             if(!active)return;
             var start=app.Input.Aim.origin;var end=PointerValid?PointerPoint:app.Input.Aim.GetPoint(1.5f);
+            LogPointer();
             pointerLine.SetPosition(0,start);pointerLine.SetPosition(1,end);
             if(PointerValid)
             {
@@ -58,6 +85,25 @@ namespace TwinInspector
                 float size=AngularPresentation.Diameter(Vector3.Distance(app.Viewer.transform.position,PointerPoint),1.2f,.012f);
                 pointerDot.position=PointerPoint;pointerDot.localScale=Vector3.one*size;
             }
+        }
+
+        // Diagnostics for "the ray does not follow the hand" (device test Dec 2): once a second while pointing, where the ray
+        // starts and points against where the owning hand's palm is. A ray whose start stays put while the palm moves means the
+        // system's aim pose froze; a ray that follows the palm but points elsewhere means the aim direction is the problem.
+        float nextPointerLog;Vector3 lastPalmLogged,lastAimLogged;
+        void LogPointer()
+        {
+            if(Time.unscaledTime<nextPointerLog)return;nextPointerLog=Time.unscaledTime+1;
+            var head=app.Viewer.transform;var aim=app.Input.Aim;string side=app.Input.OwnerSide;
+            string palm="none";
+            if(side!="none"&&app.Input.TryPalm(side=="left",out var pose))
+            {
+                palm=FormattableString.Invariant($"{Vector3.Distance(pose.position,aim.origin):F2}m from aim, moved {Vector3.Distance(pose.position,lastPalmLogged):F2}m");
+                lastPalmLogged=pose.position;
+            }
+            var local=head.InverseTransformPoint(aim.origin);var dir=head.InverseTransformDirection(aim.direction);
+            DevLog.Write(FormattableString.Invariant($"Reality pointer owner={side} aim_local=({local.x:F2},{local.y:F2},{local.z:F2}) dir_local=({dir.x:F2},{dir.y:F2},{dir.z:F2}) aim_moved={Vector3.Distance(aim.origin,lastAimLogged):F2}m palm={palm} hit={PointerValid} dist={(PointerValid?Vector3.Distance(aim.origin,PointerPoint):0):F2}"));
+            lastAimLogged=aim.origin;
         }
 
         void EnsurePointerVisuals()
@@ -75,7 +121,7 @@ namespace TwinInspector
         /// <summary>A pinch in Reality mode while waiting.</summary>
         void PinchReality()
         {
-            if(!PointerValid){Notify("toast.realityPointAtMesh");return;}
+            if(!PointerValid){Notify(app.SceneSource.Chunks.Count==0?"toast.realityNoScan":"toast.realityPointAtMesh");return;}
             eye=app.Viewer.transform.position;eyeRotation=app.Viewer.transform.rotation;aim=app.Input.Aim;
             app.Feedback?.Confirm(true);_=ProcessReality(PointerPoint);
         }
@@ -107,7 +153,7 @@ namespace TwinInspector
                     pointCount=segment.points;floorY=segment.floor;walls=segment.walls;cells=segment.cells;LimitBox=null;
                     if(cells.Count<4){outcome="no object (sam "+source+")";Notify("toast.realityNoObject");return;}
                     Views=1;captureHead=app.Viewer.transform.position;captureRotation=app.Viewer.transform.rotation;nextViewAt=Time.unscaledTime+ViewSeconds;smallGains=0;
-                    ShowCubes();Summarise();outcome="selected (sam "+source+")";Set(State.Review);return;
+                    ShowCubes();Summarise();outcome="selected (sam "+source+")";selectedAt=Time.unscaledTime;Set(State.Review);return;
                 }
                 var meshes=MeshesNear(tap,SampleRadius);var viewer=eye;
                 var result=await Task.Run(()=>
@@ -137,11 +183,12 @@ namespace TwinInspector
                 seedsForCells=cells.Select(DepthSelection.Centre).ToList();seedsForCells.Add(tap);
                 if(result.fallback)Notify("toast.realityAdjustArea");
                 Views=1;nextRefresh=Time.unscaledTime+RefreshSeconds;ShowCubes();Summarise();
-                outcome=result.fallback?"selected (default box)":"selected";Set(State.Review);
+                outcome=result.fallback?"selected (default box)":"selected";selectedAt=Time.unscaledTime;Set(State.Review);
             }
             catch(Exception error){DevLog.Write("Reality select failed: "+error);Notify("toast.realityNoObject");}
             finally
             {
+                hint=null;
                 DevLog.Write(FormattableString.Invariant($"Reality select result={outcome} mesh_points={pointCount} cells={cells?.Count??0} box={(LimitBox==null?"-":$"{LimitBox.Size.x:F2}x{LimitBox.Size.z:F2}x{LimitBox.Size.y:F2}")} floor={floorY:F2} walls={walls?.Count??0} chunks={app.SceneSource?.Chunks.Count??0} total_ms={clock.Elapsed.TotalMilliseconds:F0}"));
                 if(Current==State.Processing)Set(State.Waiting);
             }
@@ -178,6 +225,7 @@ namespace TwinInspector
                 int stride=Mathf.Max(1,known.Count/500);
                 var visible=known.Where((p,i)=>i%stride==0).Where(p=>{var d=p-eyeNow;return Physics.Raycast(eyeNow,d.normalized,out var h,d.magnitude+.1f,SceneMask,QueryTriggerInteraction.Ignore)&&h.distance>d.magnitude-.06f;}).ToList();
                 if(visible.Count<3){DevLog.Write("Reality select sam view skipped: object not visible");return;}
+                addingView=true; // from here the camera frame and SAM run: ask the wearer to hold still
                 using var view=await ViewFor(centre,false,destroyCancellationToken);
                 var segment=await SamSegment(view,centre,Spread(visible,5,centre),known,destroyCancellationToken);
                 if(Confirmed||cells==null)return;
@@ -191,7 +239,7 @@ namespace TwinInspector
             }
             catch(OperationCanceledException){}
             catch(Exception error){DevLog.Write("Reality select sam view failed: "+error.Message);}
-            finally{refreshing=false;}
+            finally{refreshing=false;addingView=false;}
         }
 
         /// <summary>Up to `count` of the points, far apart (farthest-point order from the one nearest the centre).</summary>
@@ -215,7 +263,9 @@ namespace TwinInspector
         // The calibrated world-facing camera (tools/calibrate_camera.py → files/calibration/camera.json). With it, SAM sees
         // the room as it is now, colours and all, rather than the system's scene mesh, which can lag behind an object that
         // was moved and has no texture to separate touching things (user feedback, Dec 1).
-        WebCamTexture feed;CameraModel cameraModel;bool cameraLoaded;
+        WebCamTexture feed;CameraModel cameraModel;bool cameraLoaded;float feedStarted;
+        // A camera that was just opened needs a moment for its exposure to settle.
+        public const float FeedSettleSeconds=.6f;
         public const float HoldStillSeconds=.35f, HoldStillTimeout=2f;
         public bool CameraReady=>cameraModel!=null&&feed&&feed.isPlaying;
 
@@ -232,7 +282,7 @@ namespace TwinInspector
 #endif
             string device=null;foreach(var d in WebCamTexture.devices)if(d.name==cameraModel.Name)device=d.name;
             if(device==null){DevLog.Write("Reality camera: "+cameraModel.Name+" not found");return;}
-            feed=new WebCamTexture(device,cameraModel.Width,cameraModel.Height,30);feed.Play();
+            feed=new WebCamTexture(device,cameraModel.Width,cameraModel.Height,30);feed.Play();feedStarted=Time.unscaledTime;
         }
         void StopFeed(){if(feed){feed.Stop();Destroy(feed);}feed=null;}
 
@@ -242,7 +292,7 @@ namespace TwinInspector
         {
             if(CameraReady)
             {
-                var view=await CameraView(announce,token);
+                var view=await CameraView(announce,token);hint=null;
                 if(view!=null&&view.Sees(target))return view;
                 DevLog.Write(view==null?"Reality camera: no still frame, using the scene-mesh render":"Reality camera: target outside the camera image, using the scene-mesh render");
                 view?.Dispose();
@@ -252,7 +302,7 @@ namespace TwinInspector
 
         async Task<SamView> CameraView(bool announce,System.Threading.CancellationToken token)
         {
-            if(announce)Notify("toast.holdStill");
+            if(announce)hint="hint.holdStill";
             var head=app.Viewer.transform;float start=Time.unscaledTime,stillFrom=start;var lastPosition=head.position;var lastRotation=head.rotation;
             while(true)
             {
@@ -262,9 +312,10 @@ namespace TwinInspector
                 lastPosition=head.position;lastRotation=head.rotation;
                 if(!feed)return null;
                 bool fresh=feed.didUpdateThisFrame&&feed.width>=32;
-                if(fresh&&(now-stillFrom>=HoldStillSeconds||now-start>HoldStillTimeout))break;
+                if(fresh&&now-feedStarted>=FeedSettleSeconds&&(now-stillFrom>=HoldStillSeconds||now-start>HoldStillTimeout))break;
                 if(now-start>HoldStillTimeout+2)return null;
             }
+            hint=null;
             var model=cameraModel;int w=feed.width,h=feed.height;
             if(w!=model.Width||h!=model.Height){DevLog.Write($"Reality camera: frame {w}x{h} does not match the calibration {model.Width}x{model.Height}");return null;}
             var pose=model.CameraPose(new Pose(head.position,head.rotation));var raw=feed.GetPixels32();float scale=1024f/Mathf.Max(w,h);
@@ -334,11 +385,20 @@ namespace TwinInspector
             float reach=.3f;foreach(var h in hits)reach=Mathf.Max(reach,Vector3.Distance(h,centre)+.3f);reach=Mathf.Min(reach,SampleRadius);
             var meshes=MeshesNear(centre,reach);var seeds=new List<Vector3>(hits);if(extraSeeds!=null)seeds.AddRange(extraSeeds);
             bool knownFloor=walls!=null;float floorKnown=floorY;var wallsKnown=walls;var project=view.Project;
+            // Floor and walls from a wide, coarse sample: from the object's own neighbourhood alone the floor came out at the
+            // object's lower part (0.34 m, 0.66 m, 1.29 m on Dec 2), and everything below it was cut off the selection.
+            var wide=knownFloor?null:MeshesNear(centre,SampleRadius);float originFloor=app.Origin?app.Origin.transform.position.y:0;
             return await Task.Run(()=>
             {
                 var points=DepthSelection.SampleMesh(meshes,centre,reach);
-                float floor=knownFloor?floorKnown:DepthSelection.FloorHeight(points,centre);
-                var w=knownFloor?wallsKnown:DepthSelection.Walls(points.Where(p=>(p-centre).sqrMagnitude<9).ToList(),floor);
+                float floor=floorKnown;var w=wallsKnown;
+                if(!knownFloor)
+                {
+                    var coarse=DepthSelection.SampleMesh(wide,centre,SampleRadius,.08f,80000);
+                    floor=DepthSelection.FloorHeight(coarse,centre,SampleRadius);
+                    if(float.IsNegativeInfinity(floor))floor=originFloor;
+                    w=DepthSelection.Walls(coarse,floor);
+                }
                 var usable=points.Where(p=>p.y>=floor+.03f&&!w.Any(pl=>Mathf.Abs(pl.GetDistanceToPoint(p))<.025f)).ToList();
                 return (DepthSelection.MaskCells(usable,project,mask,window,near,far,seeds),floor,w,points.Count);
             },token);
@@ -454,13 +514,14 @@ namespace TwinInspector
         public static void BuildCells(RegionPatch patch,HashSet<Vector3Int> set,Color tint,float alpha)
         {
             var shown=set;
-            if(set.Count>MaxShownCells){int stride=Mathf.CeilToInt(set.Count/(float)MaxShownCells);shown=new HashSet<Vector3Int>(set.Where((c,i)=>i%stride==0));}
-            var faces=DepthSelection.Faces(shown,.45f).ToArray();var all=Enumerable.Range(0,faces.Length/3).ToArray();var indices=Enumerable.Range(0,faces.Length).ToArray();
+            // A large selection is drawn as its closed outer surface: skipping cells to stay under the triangle budget left
+            // holes, so the object looked only partly covered.
+            var faces=DepthSelection.Faces(shown,set.Count>MaxShownCells?1:.45f).ToArray();var all=Enumerable.Range(0,faces.Length/3).ToArray();var indices=Enumerable.Range(0,faces.Length).ToArray();
             patch.Build(faces,indices,all,null,patch.transform.worldToLocalMatrix,AppBootstrap.Instance.Tokens.DiffPatchMaterial,AnnotationType.Note,alpha,50000,tint);
         }
         void ClearReality()
         {
-            cells=null;walls=null;seedsForCells=null;LimitBox=null;Confirmed=false;Views=0;refreshing=false;
+            cells=null;walls=null;seedsForCells=null;LimitBox=null;Confirmed=false;Views=0;refreshing=false;addingView=false;selectedAt=-10;
             if(cubes)Destroy(cubes.gameObject);cubes=null;
             if(boxLines)Destroy(boxLines.gameObject);boxLines=null;
         }

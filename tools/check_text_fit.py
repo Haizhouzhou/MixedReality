@@ -90,8 +90,18 @@ def main():
         check(f"{c} toast.alignmentForgotten", t["toast.alignmentForgotten"], 432, 21, shrink_to=16)
         check(f"{c} button.autoAlign heading", t["button.autoAlign"], 432, 24, "semibold")
         check(f"{c} text.dragTwinHint", t["text.dragTwinHint"], 432, 12)
+        # Select object point review after an offline miss: three 144 px buttons and a label line.
+        for key in ("button.recognizeLive", "button.redraw"):
+            check(f"{c} {key}", t[key], 120, 21, shrink_to=16)
+        check(f"{c} text.selectLiveHint", t["text.selectLiveHint"], 432, 12)
+        # Scan question, asked on the docked page before the twin loads.
+        check(f"{c} page.scanConfirm.heading", t["page.scanConfirm.heading"], 432, 24, "semibold")
+        check(f"{c} button.goScan", t["button.goScan"], 184, 21, shrink_to=16)
         check(f"{c} text.detectHint", t["text.detectHint"], 432, 12)
         check(f"{c} page.annotate.heading", t["page.annotate.heading"], 432, 24, "semibold")
+        # Overlay: the Select object button explains the mode, a toast says it in full.
+        check(f"{c} button.selectNeedsMode", t["button.selectNeedsMode"], 408, 21, shrink_to=16)
+        check(f"{c} toast.selectNeedsMode", t["toast.selectNeedsMode"], 432, 21, shrink_to=16)
         for key in ("button.markSurface", "button.detectOn", "button.detectOff"):
             check(f"{c} {key}", t[key], 408, 21, shrink_to=16)
         for key in ("guide.5.body", "guide.6.body"):

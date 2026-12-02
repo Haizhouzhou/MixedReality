@@ -61,6 +61,20 @@ namespace TwinInspector
             return request.downloadHandler.text;
         }
 
+        /// <summary>The bytes of a data file, or null when it is not there (optional data such as offline object labels).</summary>
+        public static async Task<byte[]> ReadBytesOrNullAsync(string root, string relative, CancellationToken token)
+        {
+            using var request = UnityWebRequest.Get(Url(root, relative));
+            request.timeout = 30;
+            var operation = request.SendWebRequest();
+            while (!operation.isDone)
+            {
+                if (token.IsCancellationRequested) { request.Abort(); token.ThrowIfCancellationRequested(); }
+                await Task.Yield();
+            }
+            return request.result == UnityWebRequest.Result.Success ? request.downloadHandler.data : null;
+        }
+
         public static string SaveFile(string category, string scan, string extension = ".json")
         {
             var directory = Path.Combine(Application.persistentDataPath, category);

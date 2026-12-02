@@ -90,7 +90,8 @@ namespace TwinInspector
             Subscribe();
             if(target=="guide"&&page!="guide")guide.Reset();
             // Before the twin loads only the space choice (and its Language page) or Setup can show.
-            if (!app.Ready && !(app.ChoosingSpace && (target == "space" || target == "language"))) target = app.ChoosingSpace ? "space" : "setup";
+            if (!app.Ready && !(app.ChoosingSpace && (target == "space" || target == "language")) && !(app.AskingScan && target == "scanConfirm"))
+                target = app.ChoosingSpace ? "space" : app.AskingScan ? "scanConfirm" : "setup";
             if (page == "marker" && target != "marker" && app.Markers) app.Markers.Cancel();
             if (page == "auto" && target != "auto" && app.AutoAlign) app.AutoAlign.Cancel();
             if(page=="picker"&&target!="picker"&&app.Picker)app.Picker.Cancel();
@@ -100,7 +101,7 @@ namespace TwinInspector
             if(app.Roam) app.Roam.Move(Vector2.zero);
             if(app.Ready && (target=="align" || target=="nudge" || target=="height" || target=="marker" || target=="auto" || target=="forget") && app.Style.Mode!=ViewMode.Overlay) app.Style.SetMode(ViewMode.Overlay);
             if(app.Placer) app.Placer.Active=false;
-            if(spatialStrip) spatialStrip.Select((target=="mode"||target=="display"||target=="roam")?0:target=="align"||target=="nudge"||target=="height"||target=="marker"||target=="auto"||target=="forget"?1:target=="annotate"||target=="picker"||target=="select"||target=="clearConfirm"?2:target=="list"?3:SetupPages.Contains(target)?ToolStrip.SetupIndex:-1);
+            if(spatialStrip) spatialStrip.Select((target=="mode"||target=="display"||target=="roam")?0:target=="align"||target=="nudge"||target=="height"||target=="marker"||target=="auto"||target=="forget"||target=="scanConfirm"?1:target=="annotate"||target=="picker"||target=="select"||target=="clearConfirm"?2:target=="list"?3:SetupPages.Contains(target)?ToolStrip.SetupIndex:-1);
             if (app.Manual) app.Manual.SetActive(target == "align" || target == "nudge" || target == "height");
             if (app.Performance) app.Performance.Visible = target == "diagnostics" || target == "performance";
             if(spatialStrip) spatialStrip.Reveal();
@@ -129,6 +130,7 @@ namespace TwinInspector
             panel.Clear(); liveText = null;
             switch (page)
             {
+                case "scanConfirm": ScanConfirmPage(); break;
                 case "mode": ViewPage(); break;
                 case "display": DisplayPage(); break;
                 case "preferences": PreferencesPage(); break;
@@ -158,6 +160,18 @@ namespace TwinInspector
             // Each page is rebuilt from scratch on every change; log the slow ones, which show as a stutter after a press.
             double ms=(System.Diagnostics.Stopwatch.GetTimestamp()-started)*1000.0/System.Diagnostics.Stopwatch.Frequency;
             if(ms>8) DevLog.Write($"UI page {page} built in {ms:F0} ms");
+        }
+        /// <summary>After a space is chosen, before anything of it loads: Go scan, or Cancel (saved alignment, if any).</summary>
+        void ScanConfirmPage()
+        {
+            // Asked before the twin loads (AppBootstrap): the answer starts loading, then Go scan begins the scan.
+            panel.Header(L.Get("page.align.label"),L.Get("page.scanConfirm.heading"),app.Space?.name??"");
+            panel.Text(L.Get("text.scanConfirm"),24,104,432,104,18);
+            panel.Button(L.Get("button.cancel"),24,248,208,()=>{ if(app.AskingScan) app.AnswerScan(false); else Show("setup"); });
+            panel.Button(L.Get("button.goScan"),248,248,208,()=>{
+                if(app.AskingScan) { app.AnswerScan(true); return; }
+                if(!app.AutoAlign) { Show("setup"); return; }
+                app.AutoAlign.BeginAutomatic(); Show("auto"); Notify(L.Get("toast.autoAlignAtStart")); },true);
         }
         void SetupPage()
         {
@@ -345,7 +359,11 @@ namespace TwinInspector
         {
             panel.Header(L.Get("page.annotate.label"),L.Get("page.annotate.heading"));
             // One entry: a pinch selects the object there, or marks the point when there is none (Mark a surface, Nov 30).
-            panel.Button(L.Get("button.selectObject"),24,104,432,()=>{Show("select");app.Selector.Begin();},true);
+            // Only in Reality (scene mesh) or Twin (model) alone: in Overlay both show and it is unclear which one a pinch selects.
+            // There the button says so and opens the view modes instead.
+            if(app.Style.Mode==ViewMode.Overlay)
+                panel.Button(L.Get("button.selectNeedsMode"),24,104,432,()=>{Show("mode");Notify(L.Get("toast.selectNeedsMode"));});
+            else panel.Button(L.Get("button.selectObject"),24,104,432,()=>{Show("select");app.Selector.Begin();},true);
             panel.Button(L.Get(app.Diff.Visible?"button.detectOn":"button.detectOff"),24,168,432,()=>{app.Diff.Visible=!app.Diff.Visible;Render();},app.Diff.Visible);
             panel.Text(L.Get("text.detectHint"),24,224,432,20,DesignTokens.Label);
             panel.Button(L.Get("button.list"),24,248,144,()=>Show("list"));
@@ -394,6 +412,15 @@ namespace TwinInspector
                 }
                 TypeButton(AnnotationType.Remove,24,104); TypeButton(AnnotationType.Keep,168,104); TypeButton(AnnotationType.Note,312,104);
                 TypeButton(AnnotationType.Missing,24,168); TypeButton(AnnotationType.New,168,168); TypeButton(AnnotationType.Changed,312,168);
+                if(selector.CanRecognizeLive)
+                {
+                    // Not among the twin's offline objects: mark the point, or detect live (MobileSAM, about 1.5 s).
+                    panel.Text(L.Get("text.selectLiveHint"),24,224,432,20,DesignTokens.Label);
+                    panel.Button(L.Get("button.redraw"),24,248,144,selector.Begin);
+                    panel.Button(L.Get("button.cancel"),168,248,144,()=>Show("annotate"));
+                    panel.Button(L.Get("button.recognizeLive"),312,248,144,selector.RecognizeLive,true);
+                    return;
+                }
                 panel.Text(L.Get("text.selectChoose"),24,224,432,20,DesignTokens.Label);
                 panel.Button(L.Get("button.redraw"),24,248,208,selector.Begin);
                 panel.Button(L.Get("button.cancel"),248,248,208,()=>Show("annotate"));
@@ -428,11 +455,13 @@ namespace TwinInspector
         void ListPage()
         {
             int candidateCount=app.Diff.Candidates.Count;
-            panel.Header(L.Get("page.list.label"),L.Get("page.list.heading"),L.Format("meta.0D2Items1D2Cand",app.Annotations.Items.Count,candidateCount));
-            var rows=panel.Scroll((app.Annotations.Items.Count+candidateCount)*56);
-            if(app.Annotations.Items.Count+candidateCount==0) panel.Text(L.Get("text.selectAnnotateToMarkASurface"),0,0,432,56,parent:rows);
+            // Only the annotations of this view mode (Reality, Twin; Overlay lists both), as on screen.
+            var items=new List<Annotation>();foreach(var a in app.Annotations.Items)if(a.VisibleIn(app.Style.Mode))items.Add(a);
+            panel.Header(L.Get("page.list.label"),L.Get("page.list.heading"),L.Format("meta.0D2Items1D2Cand",items.Count,candidateCount));
+            var rows=panel.Scroll((items.Count+candidateCount)*56);
+            if(items.Count+candidateCount==0) panel.Text(L.Get("text.selectAnnotateToMarkASurface"),0,0,432,56,parent:rows);
             int n=0;
-            foreach(var item in app.Annotations.Items)
+            foreach(var item in items)
             {
                 var captured=item;
                 float distance=Vector3.Distance(app.Viewer.transform.position,app.Root.TwinToWorld(TwinRoot.Vector(item.position_twin)));
@@ -448,8 +477,8 @@ namespace TwinInspector
             }
             if(app.Annotations.Selected!=null)
             {
-                int index=0; for(int i=0;i<app.Annotations.Items.Count;i++) if(app.Annotations.Items[i]==app.Annotations.Selected) index=i;
-                rows.anchoredPosition=new Vector2(0,Mathf.Clamp((index-1)*56,0,Mathf.Max(0,app.Annotations.Items.Count*56-112)));
+                int index=0; for(int i=0;i<items.Count;i++) if(items[i]==app.Annotations.Selected) index=i;
+                rows.anchoredPosition=new Vector2(0,Mathf.Clamp((index-1)*56,0,Mathf.Max(0,items.Count*56-112)));
             }
             panel.Button(L.Get("button.retype"),24,248,144,() => { if(app.Annotations.Selected!=null) Show("picker"); else Notify(L.Get("toast.selectAnAnnotation")); });
             panel.Button(L.Get("button.delete"),168,248,144,() => { if(app.Annotations.Selected!=null) { app.Annotations.DeleteSelected(); Notify(L.Get("toast.annotationDeleted")); } });

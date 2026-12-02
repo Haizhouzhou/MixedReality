@@ -28,6 +28,8 @@ namespace TwinInspector
             int number = document.next_index++;
             var item = new Annotation { id = "a-" + number.ToString("D6"), index = number, type = "note", label = "Note", position_twin = TwinRoot.Array(position), normal_twin = TwinRoot.Array(normal.normalized), created_utc = DateTime.UtcNow.ToString("O"), device_pose_twin = new Annotation.DevicePose { position = TwinRoot.Array(devicePosition), rotation_quat_xyzw = deviceRotation } };
             item.type = type.ToString().ToLowerInvariant(); item.label = type.ToString(); item.region = region;
+            var mode = AppBootstrap.Instance && AppBootstrap.Instance.Style ? AppBootstrap.Instance.Style.Mode : ViewMode.Overlay;
+            item.view = region?.kind == "reality" || mode == ViewMode.Passthrough ? "reality" : "twin";
             document.items.Add(item); Selected = item; Save(); return item;
         }
         public void SetRegion(Annotation item, AnnotationRegion region)

@@ -26,7 +26,7 @@ namespace TwinInspector
             gameObject.layer=5;
             var rect = GetComponent<RectTransform>(); rect.sizeDelta = new Vector2(480, 320);
             var canvas = GetComponent<Canvas>(); canvas.renderMode = RenderMode.WorldSpace; canvas.worldCamera = viewer; canvas.sortingOrder = 20;
-            if(!GetComponent<GraphicRaycaster>()) gameObject.AddComponent<GraphicRaycaster>();
+            if(!GetComponent<GraphicRaycaster>()) gameObject.AddComponent<GraphicRaycaster>(); if(!GetComponent<OnTopUI>()) gameObject.AddComponent<OnTopUI>();
             transform.localScale = Vector3.one * .001f;
             GetComponent<Image>().color = tokens.Paper;
             group = GetComponent<CanvasGroup>();

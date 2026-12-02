@@ -20,6 +20,7 @@ namespace TwinInspector
         AnnotationType regionType;
         RegionPatch regionPatch;
         public string Id { get; private set; }
+        public Annotation Item { get; private set; }
         public Vector3 AnchorPosition => transform.position;
         public float SelectionDiameter { get; private set; }
         public static float BaseGlyphDiameter(AnnotationType type) => type==AnnotationType.New?.0348f:type==AnnotationType.Changed?.0336f:type==AnnotationType.Note?.0379f:.038f;
@@ -48,7 +49,7 @@ namespace TwinInspector
         static void Remove(Object value) { if(Application.isPlaying) Destroy(value); else DestroyImmediate(value); }
         public void UpdateData(Annotation item,bool isSelected,TwinRoot root,DesignTokens design)
         {
-            Construct(design); properties ??= new MaterialPropertyBlock(); Id=item.id; kind=item.Kind; selected=isSelected;
+            Construct(design); properties ??= new MaterialPropertyBlock(); Id=item.id; Item=item; kind=item.Kind; selected=isSelected;
             var normal=TwinRoot.SwapYZ(TwinRoot.Vector(item.normal_twin)).normalized;
             transform.localPosition=root.ToLocal(TwinRoot.Vector(item.position_twin))+normal*.003f;
             transform.localRotation=Quaternion.LookRotation(-normal,Mathf.Abs(Vector3.Dot(normal,Vector3.up))>.95f?Vector3.forward:Vector3.up);
@@ -57,8 +58,9 @@ namespace TwinInspector
             if(lastRegion!=item.region||regionType!=kind)
             {
                 lastRegion=item.region;regionType=kind;
-                // A Select object region is shown by SelectionVolume (the object itself lights up), not as a flat hull.
-                if(lastRegion?.hull_twin!=null&&lastRegion.kind!="object")
+                // A Select object region is shown by SelectionVolume (the object itself lights up), not as a flat hull; a
+                // Reality-mode object is only its marker (Dec 2: its hull showed as a coloured box in the twin).
+                if(lastRegion?.hull_twin!=null&&lastRegion.kind!="object"&&lastRegion.kind!="reality")
                 {
                     if(!regionPatch){regionPatch=new GameObject("Confirmed region").AddComponent<RegionPatch>();regionPatch.transform.SetParent(transform,false);}
                     var hull=System.Array.ConvertAll(lastRegion.hull_twin,TwinRoot.Vector);
