@@ -13,9 +13,12 @@ namespace TwinInspector
         public const int SetupIndex=4;
         const float SideWidth=64.75f, Step=139.75f;
         float bodyYaw, palmSince=-1, idleSince, fade=1;
-        bool palmArmed=true, initialized, gliding, headKnown, palmBlockedLogged;
-        Vector3 glideVelocity, lastHead;
-        float headSpeed, stillSince;
+        bool palmArmed=true, initialized, palmBlockedLogged;
+        // Follow state (see DockPlacement): bodyYaw is the direction the dock rests beside, shownYaw the world yaw of the dock
+        // around the viewer, anchor the head position it is placed from. At rest (!moving) none of them changes.
+        bool moving, turning, wasHeld, heldFromPanel, lastOverUI, headKnown;
+        float shownYaw, shownYawSpeed, headYawSpeed, lastHeadYaw, headSpeed, centredSince=-1, engagedAt=-100;
+        Vector3 anchor, anchorVelocity, lastHead;
         public Pose WorldPose { get; private set; }
         public bool PalmAnchored => false;
         public bool Shown { get; private set; } = true;
@@ -75,27 +78,34 @@ namespace TwinInspector
             panelRect.SetPositionAndRotation(WorldPose.position+WorldPose.rotation*offset,WorldPose.rotation);
         }
         static float Yaw(Vector3 direction) { var v=Vector3.ProjectOnPlane(direction,Vector3.up); return v.sqrMagnitude>.001f?Mathf.Atan2(v.x,v.z)*Mathf.Rad2Deg:0; }
-        Pose Home()
+        /// <summary>Half the strip's angular width at the saved distance.</summary>
+        float HalfAngle() => DockPlacement.HalfAngle(((RectTransform)transform).rect.width*.5f*Mathf.Abs(transform.lossyScale.x),InteractionPreferences.DockDistance);
+        float RestYaw() => DockPlacement.RestYaw(InteractionPreferences.DockYaw,HalfAngle());
+        /// <summary>The dock pose for a given world yaw around a given head position.</summary>
+        Pose Place(Vector3 head,float yaw)
         {
-            var head=app.Viewer.transform.position;
-            var position=DockPlacement.Home(head,bodyYaw,InteractionPreferences.DockDistance,InteractionPreferences.DockYaw,InteractionPreferences.DockHeight);
+            var position=DockPlacement.Home(head,yaw,InteractionPreferences.DockDistance,0,InteractionPreferences.DockHeight);
             return new Pose(position,DockPlacement.Facing(head,position));
         }
-        /// <summary>Places the dock at its saved offset from where the viewer now faces.</summary>
+        void Snap()
+        {
+            var head=app.Viewer.transform.position;
+            anchor=head; anchorVelocity=Vector3.zero; shownYaw=bodyYaw+RestYaw(); shownYawSpeed=0; moving=turning=false; centredSince=-1;
+            WorldPose=Place(anchor,shownYaw); transform.SetPositionAndRotation(WorldPose.position,WorldPose.rotation); PositionPanel();
+        }
+        /// <summary>Places the dock beside where the viewer now faces.</summary>
         public void Recenter(bool instant=false)
         {
             if(!app) return;
-            bodyYaw=Yaw(app.Viewer.transform.forward); initialized=true;
-            if(instant) { WorldPose=Home(); gliding=false; glideVelocity=Vector3.zero; transform.SetPositionAndRotation(WorldPose.position,WorldPose.rotation); PositionPanel(); }
+            bodyYaw=Yaw(app.Viewer.transform.forward); lastHeadYaw=bodyYaw; initialized=true;
+            if(instant) Snap(); else moving=turning=true;
         }
-        /// <summary>The Menu position page changed distance, sideways angle or height: move there now. Waiting for the lazy
-        /// follow did not work: its dead zone (25 cm, 15°) is larger than most of these changes, and the dock holds still while
-        /// a hand ray points at it, which on this page is nearly always.</summary>
+        /// <summary>The Menu position page changed distance, sideways angle or height: move there now. The dock holds still
+        /// while a hand ray points at it, which on this page is nearly always.</summary>
         public void PlacementChanged()
         {
             if(!app) return;
-            WorldPose=Home(); gliding=false; glideVelocity=Vector3.zero;
-            transform.SetPositionAndRotation(WorldPose.position,WorldPose.rotation); PositionPanel();
+            Snap();
         }
         /// <summary>Hide the dock now, even when pinned, until a raised palm (or Summon) brings it back.</summary>
         public void Minimize()
@@ -108,7 +118,7 @@ namespace TwinInspector
         public void Reveal()
         {
             if(!Shown && app) Recenter(true);
-            Shown=true; idleSince=Time.unscaledTime;
+            Shown=true; idleSince=Time.unscaledTime; engagedAt=Time.unscaledTime;
         }
         bool PalmUp(bool left)
         {
@@ -137,34 +147,44 @@ namespace TwinInspector
                     else if(!palmBlockedLogged) { palmBlockedLogged=true; DevLog.Write("Palm up ignored: the other hand is holding"); }
                 }
             }
-            bodyYaw=DockPlacement.FollowBodyYaw(bodyYaw,Yaw(camera.forward));
-            // Horizontal head speed, lightly smoothed so single tracking jumps do not count as walking.
-            {
-                float step=Mathf.Max(Time.unscaledDeltaTime,1e-4f); var head=camera.position;
-                float speed=headKnown?new Vector2(head.x-lastHead.x,head.z-lastHead.z).magnitude/step:0;
-                headSpeed=Mathf.Lerp(headSpeed,speed,1-Mathf.Exp(-step/.15f)); lastHead=head; headKnown=true;
-                if(headSpeed>=DockPlacement.WalkSpeed) stillSince=Time.unscaledTime;
-            }
-            // Hold still under an active pointer so buttons do not slide away. Otherwise follow lazily: a dock that moved with every
-            // head bob and small step was always in motion, which at frame rates below 72 Hz showed as judder.
-            bool interacting=app.Input.OverUI || app.Input.Held;
-            if(!interacting)
-            {
-                var home=Home(); float dt=Time.unscaledDeltaTime;
-                gliding=DockPlacement.ShouldGlide(gliding,Vector3.Distance(WorldPose.position,home.position),Quaternion.Angle(WorldPose.rotation,home.rotation));
-                if(gliding && !DockPlacement.MayMove(headSpeed,Time.unscaledTime-stillSince)) glideVelocity=Vector3.zero; // wait in the room while walking
-                else if(gliding && Vector3.Distance(WorldPose.position,home.position)>DockPlacement.JumpDistance) { WorldPose=home; gliding=false; glideVelocity=Vector3.zero; }
-                else if(gliding)
-                {
-                    // SmoothDamp eases in and out; the rotation settles at the same pace.
-                    var position=Vector3.SmoothDamp(WorldPose.position,home.position,ref glideVelocity,DockPlacement.GlideSeconds,Mathf.Infinity,dt);
-                    WorldPose=new Pose(position,Quaternion.Slerp(WorldPose.rotation,home.rotation,1-Mathf.Exp(-dt/(DockPlacement.GlideSeconds*.5f))));
-                }
-                else glideVelocity=Vector3.zero;
-            }
-            else { gliding=false; glideVelocity=Vector3.zero; }
+            Follow(camera,out bool interacting);
             transform.SetPositionAndRotation(WorldPose.position,WorldPose.rotation); PositionPanel();
             UpdateVisibility(camera,palmUp,interacting);
+        }
+        /// <summary>Side-panel follow; the rules are on DockPlacement. At rest the pose is not recomputed at all.</summary>
+        void Follow(Transform camera,out bool interacting)
+        {
+            float now=Time.unscaledTime, dt=Mathf.Max(Time.unscaledDeltaTime,1e-4f);
+            // Hold still under an active pointer so buttons do not slide away. A pinch that began on the twin (dragging,
+            // selecting) does not count: holding the dock then left it behind.
+            bool held=app.Input.Held;
+            if(held && !wasHeld) heldFromPanel=app.Input.OverUI||lastOverUI;
+            wasHeld=held; lastOverUI=app.Input.OverUI;
+            interacting=app.Input.OverUI || held && heldFromPanel;
+            var head=camera.position; float headYaw=Yaw(camera.forward);
+            float k=1-Mathf.Exp(-dt/.15f);
+            headYawSpeed=Mathf.Lerp(headYawSpeed,Mathf.Abs(Mathf.DeltaAngle(lastHeadYaw,headYaw))/dt,k); lastHeadYaw=headYaw;
+            headSpeed=Mathf.Lerp(headSpeed,headKnown?new Vector2(head.x-lastHead.x,head.z-lastHead.z).magnitude/dt:0,k); lastHead=head; headKnown=true;
+            if(interacting) { engagedAt=now; moving=turning=false; centredSince=-1; anchorVelocity=Vector3.zero; shownYawSpeed=0; return; }
+
+            float half=HalfAngle(), rest=RestYaw();
+            float dockAngle=Mathf.DeltaAngle(headYaw,bodyYaw+rest);
+            bool engaged=now-engagedAt<DockPlacement.EngagedSeconds;
+            if(DockPlacement.CoversCentre(dockAngle,half) && !engaged)
+            { if(centredSince<0) centredSince=now; else if(now-centredSince>=DockPlacement.CenterGrace) moving=turning=true; }
+            else centredSince=-1;
+            if(DockPlacement.OutOfPlace(dockAngle,rest,half)) moving=turning=true;
+            if(!moving && DockPlacement.Stepped(anchor,head)) moving=true;
+            if(!moving) return; // at rest: fixed in the room
+
+            if(turning) { bodyYaw=headYaw; centredSince=-1; if(headYawSpeed<DockPlacement.SettleTurnSpeed) turning=false; }
+            if(Vector3.Distance(anchor,head)>DockPlacement.JumpDistance) { anchor=head; anchorVelocity=Vector3.zero; } // roaming, teleport
+            else anchor=Vector3.SmoothDamp(anchor,head,ref anchorVelocity,DockPlacement.FollowSeconds,Mathf.Infinity,dt);
+            // Swing around the viewer along the circle, so a large turn never cuts through the space in front of them.
+            shownYaw=Mathf.SmoothDampAngle(shownYaw,bodyYaw+rest,ref shownYawSpeed,DockPlacement.YawSeconds,Mathf.Infinity,dt);
+            WorldPose=Place(anchor,shownYaw);
+            if(!turning && DockPlacement.Arrived(headSpeed,headYawSpeed,Vector3.Distance(anchor,head),Mathf.Abs(Mathf.DeltaAngle(shownYaw,bodyYaw+rest))))
+            { moving=false; anchorVelocity=Vector3.zero; shownYawSpeed=0; }
         }
         void UpdateVisibility(Transform camera,bool palmUp,bool interacting)
         {

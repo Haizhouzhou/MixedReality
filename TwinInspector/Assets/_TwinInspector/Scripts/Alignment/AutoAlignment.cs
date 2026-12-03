@@ -435,11 +435,12 @@ namespace TwinInspector
             return cross;
         }
 
+        static readonly int ScanFloorId = Shader.PropertyToID("_ScanFloor");
         void ShowScan(SurfaceChunk chunk)
         {
             if (!chunk.Filter) return;
             if (!scanMaterial) { scanMaterial = new Material(Resources.Load<Material>("ScanSurface")); }
-            scanMaterial.SetFloat("_ScanFloor", floorReference);
+            Shader.SetGlobalFloat(ScanFloorId, floorReference); // global: see ScanSurface.shader
             if (!scanVisuals.TryGetValue(chunk.Id, out var visual) || !visual)
             {
                 visual = new GameObject("Scanned surface", typeof(MeshFilter), typeof(MeshRenderer));

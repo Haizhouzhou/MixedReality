@@ -5,12 +5,38 @@ namespace TwinInspector.Tests
 {
     public class DockTests
     {
-        [Test] public void GlancingKeepsBodyDirectionTurningBringsItAlong()
+        [Test] public void AWideDockRestsBesideTheLineOfSight()
         {
-            Assert.That(DockPlacement.FollowBodyYaw(0,30),Is.EqualTo(0),"looking at a right-front dock must not push it away");
-            Assert.That(DockPlacement.FollowBodyYaw(0,90),Is.EqualTo(55).Within(1e-4f),"turning trails by the dead zone");
-            Assert.That(Mathf.DeltaAngle(DockPlacement.FollowBodyYaw(10,-80),-45),Is.EqualTo(0).Within(1e-4f));
-            Assert.That(Mathf.DeltaAngle(DockPlacement.FollowBodyYaw(170,-150),175),Is.EqualTo(0).Within(1e-4f),"wraps across 180°");
+            float half=DockPlacement.HalfAngle(.375f,.6f); // the 0.75 m strip at 0.6 m
+            Assert.That(half,Is.EqualTo(32).Within(.5f));
+            float rest=DockPlacement.RestYaw(30,half);
+            Assert.That(rest-half,Is.EqualTo(DockPlacement.EdgeMargin).Within(1e-3f),"inner edge keeps the margin from the centre of view");
+            Assert.That(DockPlacement.RestYaw(-30,half),Is.EqualTo(-rest).Within(1e-3f),"a negative saved angle puts it on the left");
+            Assert.That(DockPlacement.RestYaw(40,5),Is.EqualTo(40),"a narrow dock keeps the saved angle");
+            Assert.That(DockPlacement.CoversCentre(rest,half),Is.False);
+        }
+
+        [Test] public void DockComesBackOnlyWhenTheHeadHasClearlyTurned()
+        {
+            float half=32, rest=DockPlacement.RestYaw(30,half); // 37°
+            Assert.That(DockPlacement.OutOfPlace(rest,rest,half),Is.False,"at rest");
+            Assert.That(DockPlacement.OutOfPlace(rest-37,rest,half),Is.False,"looking straight at it");
+            Assert.That(DockPlacement.OutOfPlace(rest-60,rest,half),Is.False,"looking at its far end");
+            Assert.That(DockPlacement.OutOfPlace(rest-75,rest,half),Is.True,"turned past it: it would be on the wrong side");
+            Assert.That(DockPlacement.OutOfPlace(rest+25,rest,half),Is.False,"a glance the other way");
+            Assert.That(DockPlacement.OutOfPlace(rest+35,rest,half),Is.True,"turned away: it would leave the view");
+            Assert.That(DockPlacement.OutOfPlace(-rest-35,-rest,half),Is.True,"the same on the left side");
+        }
+
+        [Test] public void DockStaysStillUntilTheViewerStepsAwayAndSettlesWhenTheyStop()
+        {
+            var settled=new Vector3(0,1.6f,0);
+            Assert.That(DockPlacement.Stepped(settled,settled+new Vector3(.1f,.05f,-.15f)),Is.False,"leaning, head bob");
+            Assert.That(DockPlacement.Stepped(settled,settled+new Vector3(.4f,0,0)),Is.True,"a step");
+            Assert.That(DockPlacement.Stepped(settled,settled+Vector3.down*.3f),Is.True,"sitting down");
+            Assert.That(DockPlacement.Arrived(.05f,5,.01f,.5f),Is.True);
+            Assert.That(DockPlacement.Arrived(.5f,5,.01f,.5f),Is.False,"still walking");
+            Assert.That(DockPlacement.Arrived(.05f,5,.1f,.5f),Is.False,"not there yet");
         }
 
         [Test] public void HomeIsRightFrontAtTheSavedOffsetAndFacesTheViewer()
@@ -47,18 +73,6 @@ namespace TwinInspector.Tests
             }
         }
 
-        [Test] public void DockFollowsLazily()
-        {
-            Assert.That(DockPlacement.ShouldGlide(false,.2f,10),Is.False,"small head movements leave it in place");
-            Assert.That(DockPlacement.ShouldGlide(false,.3f,0),Is.True,"a step away starts the glide");
-            Assert.That(DockPlacement.ShouldGlide(false,0,20),Is.True,"so does a turn");
-            Assert.That(DockPlacement.ShouldGlide(true,.1f,0),Is.True,"a glide continues until it has arrived");
-            Assert.That(DockPlacement.ShouldGlide(true,.005f,.5f),Is.False);
-            Assert.That(DockPlacement.MayMove(1,5),Is.False,"walking: it waits in the room");
-            Assert.That(DockPlacement.MayMove(.1f,.2f),Is.False,"just stopped: not yet");
-            Assert.That(DockPlacement.MayMove(.1f,.5f),Is.True,"standing still: it comes along");
-        }
-
         [Test] public void OnlyAnIdleUnpinnedDockHides()
         {
             Assert.That(DockPlacement.ShouldHide(false,false,false,false,2.1f),Is.True);
@@ -81,14 +95,6 @@ namespace TwinInspector.Tests
                 InteractionPreferences.PalmSummon=false; Assert.That(InteractionPreferences.DockPinned,Is.True);
             }
             finally { InteractionPreferences.PalmSummon=palm; InteractionPreferences.DockPinnedSetting=pinned; }
-        }
-
-        [Test] public void MenuPositionChangesAreSmallerThanTheLazyFollowDeadZone()
-        {
-            // Why the Menu position page must force a glide: the whole distance range never leaves the dead zone on its own.
-            float range=InteractionPreferences.MaxDockDistance-InteractionPreferences.MinDockDistance;
-            Assert.That(DockPlacement.ShouldGlide(false,range,0),Is.False);
-            Assert.That(DockPlacement.ShouldGlide(true,range,0),Is.True,"a forced glide continues until the dock has arrived");
         }
 
         [Test] public void TapIgnoresAQuickSecondPressButPinchDoesNot()

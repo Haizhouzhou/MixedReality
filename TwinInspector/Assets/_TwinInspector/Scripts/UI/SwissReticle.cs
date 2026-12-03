@@ -39,8 +39,8 @@ namespace TwinInspector
             bool panelDot=app.Input.Desktop || InputRouter.PinchOnPanels;
             // Select object picks twin geometry in every mode, so its dot also shows in Reality mode, where the twin is hidden.
             bool selecting=app.Selector && app.Selector.Current==ObjectSelector.State.Waiting;
-            // Reality-mode selection draws its own ray and dot on the scene mesh (ObjectSelector.UpdatePointer).
-            if(selecting && app.Style.Mode==ViewMode.Passthrough && app.SceneSource!=null){ visual.SetActive(false); return; }
+            // Select draws its own ray and dot in Reality and Twin mode (ObjectSelector.UpdatePointer).
+            if(selecting && app.Selector.DrawsPointer){ visual.SetActive(false); return; }
             bool show=app.Input.HasPointer && app.Input.Valid && (!app.Input.Desktop || app.Placer.Active || selecting) && (app.Input.OverUI ? panelDot : selecting || app.Style.Mode!=ViewMode.Passthrough && (!app.Placer.Active || app.Style.PlacementVisible(app.Input.PointerPosition)));
             show|=accepted;
             visual.SetActive(show); if(!show) return;

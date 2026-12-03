@@ -2,7 +2,7 @@
 
 TwinInspector is a Unity application for inspecting a scanned building on Samsung Galaxy XR. It lays the building's 2022 digital twin over camera passthrough and aligns it to the room by hand, with surveyed markers or automatically from the headset's scene mesh. It finds where the room has changed since the scan, and stores inspection notes in the building's original coordinates. The same project runs in the Unity Editor with mouse and keyboard, and can replay a recorded headset walk.
 
-**Version 1.10.1** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
+**Version 1.11.0** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
 
 [Setup and development guide](TwinInspector/README.md) · [Development notes](TwinInspector/docs/DEVLOG.md) · [Space data releases](https://github.com/Haizhouzhou/MixedReality/releases)
 
@@ -69,7 +69,7 @@ Colour keeps the scan's sampled colours. Technical uses plain shading, crease an
 
 Each annotation type has its own glyph and colour: Missing is a red circle with a minus, New a blue square with a plus, Changed a yellow triangle with a delta, and Note a grey diamond. Labels face the viewer.
 
-Hands point and pinch, or tap with a fingertip (the default). Controllers work the same way. The dock sits 30° to the right, 60 cm away and 20 cm below the eyes, and follows lazily. Summon it with the palm up, or pin it.
+Hands point and pinch, or tap with a fingertip (the default). Controllers work the same way. The dock sits to the right, 60 cm away and 20 cm below the eyes, with its inner edge kept out of the line of sight. It stays still in the room and moves only when you step away, turn away, turn past it, or it has covered the centre of view for 1.5 s while unused. Summon it with the palm up, or pin it.
 
 ## Run the application
 
@@ -93,7 +93,7 @@ The packaged hall demo loads when no external data is present. To replay a recor
 The app runs standalone on the headset. A computer is needed only to install it, transfer space data and fetch recordings or exports. Build the APK in Unity (File → Build Profiles → Android → Build), connect the headset with USB debugging enabled, and run:
 
 ```bash
-adb install -r TwinInspector-1.10.1.apk
+adb install -r TwinInspector-1.11.0.apk
 ```
 
 ```bash
@@ -102,12 +102,13 @@ adb shell am start -n com.mrtwin.inspector/com.unity3d.player.UnityPlayerGameAct
 
 Grant the camera, scene-understanding and hand-tracking permissions. The APK includes reduced-detail HG Main Hall and CAB Main Hall. Full-detail spaces are in the [`data-2026-12-02` release](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-12-02); see [Download space data](TwinInspector/README.md#download-space-data-from-github-releases).
 
-The version is **1.10.1**, Android version code **15**. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
+The version is **1.11.0**, Android version code **16**. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
 
 ## Release history
 
 | Version | Changes |
 | --- | --- |
+| 1.11.0 | Menu stays still beside the line of sight and moves only when needed; Select object in Twin mode draws a ray and dot like Reality mode, with aim logging; scanned floor shows green again |
 | 1.10.1 | Select object: SAM work spread over frames, pointer follows the hand while processing, aim diagnostics; scan colours no longer draw over the panels |
 | 1.10.0 | Auto compare: "to check" tier for small and cornered differences, wall and corner rules, unchecked-area readout, benchmark |
 | 1.9.0 | Auto compare: scan coverage colours, depth-based change detection, scan recording and Editor replay. Replaces the triangle diff |

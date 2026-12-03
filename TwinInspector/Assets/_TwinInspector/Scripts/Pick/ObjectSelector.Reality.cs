@@ -40,6 +40,8 @@ namespace TwinInspector
         const int SceneMask=1<<9;
 
         bool RealityAvailable=>app.Style.Mode==ViewMode.Passthrough&&app.SceneSource!=null;
+        /// <summary>Select draws its own ray and dot (Reality mode on the scene mesh, Twin mode on the twin), so SwissReticle stays off.</summary>
+        public bool DrawsPointer=>app&&app.Style&&(RealityAvailable||app.Style.Mode==ViewMode.Twin);
 
         /// <summary>The line CenterHint shows in the middle of the view (a string key), or null. Waiting: the room or the spot
         /// under the ray is still being scanned (no scene mesh there yet; Dec 2: "nothing to select here" read as final).
@@ -67,26 +69,41 @@ namespace TwinInspector
         string hint;bool addingView;float selectedAt=-10;
         public const float SelectedHintSeconds=1.5f;
 
-        /// <summary>Every frame while waiting in Reality mode: hand ray against the scene mesh, drawn as line and dot.</summary>
+        /// <summary>Every frame while waiting: the hand ray drawn as line and dot. Reality mode casts it against the scene mesh;
+        /// Twin mode uses the twin hit the pinch will use (InputRouter.BuildingHit). Twin mode had only the small reticle dot,
+        /// which was hard to find on far or thin objects and gave no clue when it went missing (device test Dec 3).</summary>
         void UpdatePointer()
         {
             // Also while a pinch is being processed: the ray and dot keep following the hand (a pinch then does nothing), so the
             // seconds SAM takes no longer look like a frozen pointer (Dec 3).
-            bool active=(Current==State.Waiting||Current==State.Processing&&RealityMode)&&RealityAvailable&&app.Input.Valid&&!app.Input.OverUI;
+            bool reality=RealityAvailable, twin=!reality&&app.Style.Mode==ViewMode.Twin;
+            bool selecting=reality?Current==State.Waiting||Current==State.Processing&&RealityMode:twin&&(Current==State.Waiting||Current==State.Processing&&!RealityMode);
+            bool active=selecting&&app.Input.Valid&&!app.Input.OverUI;
             PointerValid=false;
-            if(active&&Physics.Raycast(app.Input.Aim,out var hit,8,SceneMask,QueryTriggerInteraction.Ignore)){PointerValid=true;PointerPoint=hit.point;}
+            if(active&&reality&&Physics.Raycast(app.Input.Aim,out var hit,8,SceneMask,QueryTriggerInteraction.Ignore)){PointerValid=true;PointerPoint=hit.point;}
+            if(active&&twin&&app.Input.HasBuildingHit){PointerValid=true;PointerPoint=app.Input.BuildingHit.point;}
             EnsurePointerVisuals();
             pointerLine.enabled=active;pointerDot.gameObject.SetActive(active&&PointerValid);
+            if(twin&&selecting)LogTwinPointer(active);
             if(!active)return;
             var start=app.Input.Aim.origin;var end=PointerValid?PointerPoint:app.Input.Aim.GetPoint(1.5f);
-            LogPointer();
+            LogPointer(); // both modes: where the ray starts and points against the palm (Twin mode added Dec 3)
             pointerLine.SetPosition(0,start);pointerLine.SetPosition(1,end);
             if(PointerValid)
             {
                 // 1.2 degrees across: visible at 3 m, small up close.
                 float size=AngularPresentation.Diameter(Vector3.Distance(app.Viewer.transform.position,PointerPoint),1.2f,.012f);
-                pointerDot.position=PointerPoint;pointerDot.localScale=Vector3.one*size;
+                // On the twin the dot would sit half inside the surface it hit: pull it back along the ray by its radius.
+                pointerDot.position=reality?PointerPoint:PointerPoint-app.Input.Aim.direction*size*.5f;pointerDot.localScale=Vector3.one*size;
             }
+        }
+
+        /// <summary>Twin-mode Select: once a second while the ray or dot is missing, why (device test Dec 3: the dot was gone).</summary>
+        float nextTwinPointerLog;
+        void LogTwinPointer(bool active)
+        {
+            if(active&&PointerValid||Time.unscaledTime<nextTwinPointerLog)return;nextTwinPointerLog=Time.unscaledTime+1;
+            DevLog.Write($"Twin select pointer: ray={active} dot={PointerValid} valid={app.Input.Valid} overUI={app.Input.OverUI} twinHit={app.Input.HasBuildingHit} owner={app.Input.OwnerSide}");
         }
 
         // Diagnostics for "the ray does not follow the hand" (device test Dec 2): once a second while pointing, where the ray
@@ -116,7 +133,7 @@ namespace TwinInspector
                 lastRawLogged=source.origin;
             }
             var local=head.InverseTransformPoint(aim.origin);var dir=head.InverseTransformDirection(aim.direction);
-            DevLog.Write(FormattableString.Invariant($"Reality pointer owner={side} state={Current} aim_local=({local.x:F2},{local.y:F2},{local.z:F2}) dir_local=({dir.x:F2},{dir.y:F2},{dir.z:F2}) raw_dir_local={raw} off_shoulder_palm={body}° aim_moved={Vector3.Distance(aim.origin,lastAimLogged):F2}m palm={palm} hit={PointerValid} dist={(PointerValid?Vector3.Distance(aim.origin,PointerPoint):0):F2}"));
+            DevLog.Write(FormattableString.Invariant($"{(RealityAvailable?"Reality":"Twin")} pointer owner={side} state={Current} aim_local=({local.x:F2},{local.y:F2},{local.z:F2}) dir_local=({dir.x:F2},{dir.y:F2},{dir.z:F2}) raw_dir_local={raw} off_shoulder_palm={body}° aim_moved={Vector3.Distance(aim.origin,lastAimLogged):F2}m palm={palm} hit={PointerValid} dist={(PointerValid?Vector3.Distance(aim.origin,PointerPoint):0):F2}"));
             lastAimLogged=aim.origin;
         }
 
@@ -124,10 +141,10 @@ namespace TwinInspector
         {
             if(pointerLine)return;
             pointerMaterial=new Material(app.Tokens.InkMaterial);pointerMaterial.SetColor("_BaseColor",SelectionVolume.PendingTint);
-            pointerLine=new GameObject("Reality pointer ray").AddComponent<LineRenderer>();pointerLine.useWorldSpace=true;pointerLine.positionCount=2;
+            pointerLine=new GameObject("Select pointer ray").AddComponent<LineRenderer>();pointerLine.useWorldSpace=true;pointerLine.positionCount=2;
             pointerLine.startWidth=.002f;pointerLine.endWidth=.004f;pointerLine.sharedMaterial=pointerMaterial;
             pointerLine.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;pointerLine.receiveShadows=false;
-            var dot=GameObject.CreatePrimitive(PrimitiveType.Sphere);dot.name="Reality pointer dot";Destroy(dot.GetComponent<Collider>());
+            var dot=GameObject.CreatePrimitive(PrimitiveType.Sphere);dot.name="Select pointer dot";Destroy(dot.GetComponent<Collider>());
             dot.GetComponent<MeshRenderer>().sharedMaterial=pointerMaterial;dot.GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             pointerDot=dot.transform;
         }
