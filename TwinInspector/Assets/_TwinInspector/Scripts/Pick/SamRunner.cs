@@ -15,6 +15,11 @@ namespace TwinInspector
         public double EncoderMs {get;private set;}
         public double MaxScheduleMs {get;private set;}
         public double DecoderScheduleMs {get;private set;}
+        /// <summary>Encoder layers scheduled in one frame at most; with the CPU budget, this bounds each frame's GPU work.</summary>
+        public int LayersPerFrame=8;
+        public int EncoderLayers {get;private set;}
+        public int EncoderFrames {get;private set;}
+        public double LoadMs {get;private set;}
         /// <summary>Which of the decoder's masks was used (0 for a single-mask decoder) and the scores it chose from.</summary>
         public int LastChoice {get;private set;}
         public float[] LastScores {get;private set;}
@@ -60,6 +65,20 @@ namespace TwinInspector
             for(int i=1;i<4;i++)if(scores[i]>=MinScore&&areas[i]<=MaxAreaFraction*256*256&&areas[i]>areas[choice])choice=i;
             return choice;
         }
+        /// <summary>Creates both workers (a few hundred ms to seconds on the headset, on the main thread). Called when Select
+        /// opens, so that stall does not land on the first pinch.</summary>
+        public void Load()
+        {
+            if(encoder!=null)return;
+            {
+                var backend=SystemInfo.supportsComputeShaders?BackendType.GPUCompute:BackendType.CPU;
+                var load=Stopwatch.StartNew();
+                encoder=new Worker(ModelLoader.Load(Path.Combine(directory,models.encoder)),backend);
+                decoder=new Worker(ModelLoader.Load(Path.Combine(directory,models.decoder)),backend);
+                LoadMs=load.Elapsed.TotalMilliseconds;
+                DevLog.Write(FormattableString.Invariant($"SAM backend={backend} load_ms={LoadMs:F0}"));
+            }
+        }
         public SamRunner(SamModels modelManifest,string modelDirectory){models=modelManifest;directory=modelDirectory;}
         public Task<float[]> RunAsync(Color32[] pixels,Vector2 prompt,float budget,CancellationToken token)
             => RunAsync(pixels,new[]{prompt.x,prompt.y,0f,0f},new[]{1f,-1f},budget,token);
@@ -69,13 +88,7 @@ namespace TwinInspector
         public async Task<float[]> RunAsync(Color32[] pixels,float[] promptCoords,float[] promptLabels,float budget,CancellationToken token)
         {
             if(promptCoords.Length!=promptLabels.Length*2)throw new ArgumentException("One x,y pair per label");
-            if(encoder==null)
-            {
-                var backend=SystemInfo.supportsComputeShaders?BackendType.GPUCompute:BackendType.CPU;
-                encoder=new Worker(ModelLoader.Load(Path.Combine(directory,models.encoder)),backend);
-                decoder=new Worker(ModelLoader.Load(Path.Combine(directory,models.decoder)),backend);
-                DevLog.Write("SAM backend="+backend);
-            }
+            Load();
             int plane=1024*1024;var data=new float[plane*3];var frame=Stopwatch.StartNew();
             for(int y=0;y<1024;y++)
             {
@@ -89,13 +102,16 @@ namespace TwinInspector
             }
             using(var input=new Tensor<float>(new TensorShape(1,3,1024,1024),data))
             {
-                var total=Stopwatch.StartNew();var schedule=encoder.ScheduleIterable(input);frame.Restart();MaxScheduleMs=0;
+                var total=Stopwatch.StartNew();var schedule=encoder.ScheduleIterable(input);frame.Restart();MaxScheduleMs=0;EncoderLayers=0;EncoderFrames=1;int inFrame=0;
                 try
                 {
+                    // The CPU budget alone let one frame queue nearly every layer (scheduling a layer takes microseconds), and the
+                    // GPU then ran the whole encoder in that frame: 0.6-1.4 s frames with the pointer frozen (device log, Dec 3).
+                    // A layer cap per frame spreads the GPU work as well.
                     while(schedule.MoveNext())
                     {
-                        token.ThrowIfCancellationRequested();
-                        if(frame.Elapsed.TotalMilliseconds>=budget){MaxScheduleMs=Math.Max(MaxScheduleMs,frame.Elapsed.TotalMilliseconds);await Awaitable.NextFrameAsync(token);frame.Restart();}
+                        token.ThrowIfCancellationRequested();EncoderLayers++;inFrame++;
+                        if(frame.Elapsed.TotalMilliseconds>=budget||inFrame>=LayersPerFrame){MaxScheduleMs=Math.Max(MaxScheduleMs,frame.Elapsed.TotalMilliseconds);await Awaitable.NextFrameAsync(token);frame.Restart();inFrame=0;EncoderFrames++;}
                     }
                     MaxScheduleMs=Math.Max(MaxScheduleMs,frame.Elapsed.TotalMilliseconds);
                 }

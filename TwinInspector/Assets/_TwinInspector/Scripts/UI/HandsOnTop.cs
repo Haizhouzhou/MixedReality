@@ -16,11 +16,12 @@ namespace TwinInspector
         static readonly Dictionary<(Material, int), Material> copies = new Dictionary<(Material, int), Material>();
         readonly HashSet<Renderer> done = new HashSet<Renderer>();
         readonly List<Renderer> renderers = new List<Renderer>();
-        Transform viewer; Shader depthShader, lineShader; Material handDepth; float nextScan;
+        Transform viewer, sceneMesh; Shader depthShader, lineShader; Material handDepth; float nextScan;
 
         void Start()
         {
             viewer = GetComponent<XROrigin>()?.Camera?.transform;
+            sceneMesh = GetComponentInChildren<UnityEngine.XR.ARFoundation.ARMeshManager>(true)?.transform;
             depthShader = Shader.Find("TwinInspector/HandDepthOnTop"); lineShader = Shader.Find("TwinInspector/OverlayLine");
             if (depthShader) handDepth = new Material(depthShader) { name = "Hand depth (on top)", renderQueue = HandDepthQueue };
             else DevLog.Write("HandsOnTop: TwinInspector/HandDepthOnTop shader missing");
@@ -34,6 +35,9 @@ namespace TwinInspector
             foreach (var renderer in renderers)
             {
                 if (done.Contains(renderer) || viewer && renderer.transform.IsChildOf(viewer)) continue;
+                // The scene mesh lives under the origin too (ARMeshManager), with the auto-align scan and coverage colours as
+                // children of its chunks. Converted, they drew over the panels (Dec 3); they stay ordinary scene content.
+                if (sceneMesh && renderer.transform.IsChildOf(sceneMesh)) { done.Add(renderer); continue; }
                 done.Add(renderer);
                 var materials = renderer.sharedMaterials;
                 bool hand = false;

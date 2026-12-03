@@ -47,12 +47,20 @@ namespace TwinInspector
         /// <summary>Start waiting for a pinch on an object. The panel stays open (it sits beside the view) so Cancel is at hand.</summary>
         // The state changes before the volume refresh: in Review, ShowSelected keeps the pending result, so Redraw left the
         // previous object lit until the next pinch.
-        public void Begin(){if(Current==State.Processing)return;if(app.Style&&app.Style.Mode==ViewMode.Overlay){app.UI?.Notify(L.Get("toast.selectNeedsMode"));return;}pendingRegion=null;CanRecognizeLive=false;ClearReality();app.Placer.Active=false;Set(State.Waiting);app.Volume?.ShowSelected();}
+        public void Begin(){if(Current==State.Processing)return;if(app.Style&&app.Style.Mode==ViewMode.Overlay){app.UI?.Notify(L.Get("toast.selectNeedsMode"));return;}pendingRegion=null;CanRecognizeLive=false;ClearReality();app.Placer.Active=false;Set(State.Waiting);app.Volume?.ShowSelected();if(SamAvailable&&RealityAvailable)_=WarmUp();}
+        /// <summary>Loads the SAM workers a frame after Select opens, so their one-time stall comes before pointing, not on the first pinch.</summary>
+        async System.Threading.Tasks.Task WarmUp()
+        {
+            try{await Awaitable.NextFrameAsync(destroyCancellationToken);runner??=new SamRunner(models,TwinPaths.ModelsRoot(app.Config));runner.Load();}
+            catch(OperationCanceledException){}
+            catch(Exception error){DevLog.Write("SAM warm-up: "+error.Message);}
+        }
         public void Cancel(){operation?.Cancel();pendingRegion=null;CanRecognizeLive=false;ClearReality();Set(State.Idle);app.Volume?.ShowSelected();}
 
         void LateUpdate()
         {
             if(!app||!app.Ready||!app.Input)return;
+            if(Current==State.Processing&&RealityMode)worstFrame=Mathf.Max(worstFrame,Time.unscaledDeltaTime);
             UpdatePointer();
             if(Current==State.Review&&RealityMode){RealityLateUpdate();return;}
             if(Current!=State.Waiting)return;

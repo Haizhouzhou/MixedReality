@@ -70,7 +70,9 @@ namespace TwinInspector
         /// <summary>Every frame while waiting in Reality mode: hand ray against the scene mesh, drawn as line and dot.</summary>
         void UpdatePointer()
         {
-            bool active=Current==State.Waiting&&RealityAvailable&&app.Input.Valid&&!app.Input.OverUI;
+            // Also while a pinch is being processed: the ray and dot keep following the hand (a pinch then does nothing), so the
+            // seconds SAM takes no longer look like a frozen pointer (Dec 3).
+            bool active=(Current==State.Waiting||Current==State.Processing&&RealityMode)&&RealityAvailable&&app.Input.Valid&&!app.Input.OverUI;
             PointerValid=false;
             if(active&&Physics.Raycast(app.Input.Aim,out var hit,8,SceneMask,QueryTriggerInteraction.Ignore)){PointerValid=true;PointerPoint=hit.point;}
             EnsurePointerVisuals();
@@ -90,19 +92,31 @@ namespace TwinInspector
         // Diagnostics for "the ray does not follow the hand" (device test Dec 2): once a second while pointing, where the ray
         // starts and points against where the owning hand's palm is. A ray whose start stays put while the palm moves means the
         // system's aim pose froze; a ray that follows the palm but points elsewhere means the aim direction is the problem.
-        float nextPointerLog;Vector3 lastPalmLogged,lastAimLogged;
+        float nextPointerLog;Vector3 lastPalmLogged,lastAimLogged,lastRawLogged;
         void LogPointer()
         {
             if(Time.unscaledTime<nextPointerLog)return;nextPointerLog=Time.unscaledTime+1;
             var head=app.Viewer.transform;var aim=app.Input.Aim;string side=app.Input.OwnerSide;
-            string palm="none";
+            string palm="none",body="-";
             if(side!="none"&&app.Input.TryPalm(side=="left",out var pose))
             {
                 palm=FormattableString.Invariant($"{Vector3.Distance(pose.position,aim.origin):F2}m from aim, moved {Vector3.Distance(pose.position,lastPalmLogged):F2}m");
                 lastPalmLogged=pose.position;
+                // A ray from an estimated shoulder through the palm, for comparison only: a system aim pose that points far
+                // from it (Dec 3: 50-110° to the side while the hand was in front) is the system's, not the filter's.
+                var flat=Vector3.ProjectOnPlane(head.forward,Vector3.up).normalized;if(flat.sqrMagnitude<.5f)flat=Vector3.forward;
+                var shoulder=head.position-Vector3.up*.25f+Vector3.Cross(Vector3.up,flat)*(side=="left"?-.18f:.18f);
+                body=FormattableString.Invariant($"{Vector3.Angle(aim.direction,pose.position-shoulder):F0}");
+            }
+            string raw="-";
+            if(app.Input.TryRawAim(out var source))
+            {
+                var rd=head.InverseTransformDirection(source.direction);
+                raw=FormattableString.Invariant($"({rd.x:F2},{rd.y:F2},{rd.z:F2}) filter_off={Vector3.Angle(source.direction,aim.direction):F0}° raw_moved={Vector3.Distance(source.origin,lastRawLogged):F2}m");
+                lastRawLogged=source.origin;
             }
             var local=head.InverseTransformPoint(aim.origin);var dir=head.InverseTransformDirection(aim.direction);
-            DevLog.Write(FormattableString.Invariant($"Reality pointer owner={side} aim_local=({local.x:F2},{local.y:F2},{local.z:F2}) dir_local=({dir.x:F2},{dir.y:F2},{dir.z:F2}) aim_moved={Vector3.Distance(aim.origin,lastAimLogged):F2}m palm={palm} hit={PointerValid} dist={(PointerValid?Vector3.Distance(aim.origin,PointerPoint):0):F2}"));
+            DevLog.Write(FormattableString.Invariant($"Reality pointer owner={side} state={Current} aim_local=({local.x:F2},{local.y:F2},{local.z:F2}) dir_local=({dir.x:F2},{dir.y:F2},{dir.z:F2}) raw_dir_local={raw} off_shoulder_palm={body}° aim_moved={Vector3.Distance(aim.origin,lastAimLogged):F2}m palm={palm} hit={PointerValid} dist={(PointerValid?Vector3.Distance(aim.origin,PointerPoint):0):F2}"));
             lastAimLogged=aim.origin;
         }
 
@@ -142,14 +156,14 @@ namespace TwinInspector
         {
             RealityMode=true;Confirmed=false;PointOnly=false;Views=0;LimitBox=null;walls=null;cells=null;Set(State.Processing);
             tapPoint=tap;tapNormal=-aim.direction;
-            var clock=System.Diagnostics.Stopwatch.StartNew();string outcome="failed",source="";int pointCount=0;
+            var clock=System.Diagnostics.Stopwatch.StartNew();string outcome="failed",source="";int pointCount=0;double viewMs=0,samMs=0;worstFrame=0;
             try
             {
                 if(SamAvailable)
                 {
                     StartFeed();
-                    using var view=await ViewFor(tap,true,destroyCancellationToken);source=view.Source;
-                    var segment=await SamSegment(view,tap,null,null,destroyCancellationToken);
+                    using var view=await ViewFor(tap,true,destroyCancellationToken);source=view.Source;viewMs=clock.Elapsed.TotalMilliseconds;
+                    var segment=await SamSegment(view,tap,null,null,destroyCancellationToken);samMs=clock.Elapsed.TotalMilliseconds-viewMs;
                     pointCount=segment.points;floorY=segment.floor;walls=segment.walls;cells=segment.cells;LimitBox=null;
                     if(cells.Count<4){outcome="no object (sam "+source+")";Notify("toast.realityNoObject");return;}
                     Views=1;captureHead=app.Viewer.transform.position;captureRotation=app.Viewer.transform.rotation;nextViewAt=Time.unscaledTime+ViewSeconds;smallGains=0;
@@ -190,9 +204,13 @@ namespace TwinInspector
             {
                 hint=null;
                 DevLog.Write(FormattableString.Invariant($"Reality select result={outcome} mesh_points={pointCount} cells={cells?.Count??0} box={(LimitBox==null?"-":$"{LimitBox.Size.x:F2}x{LimitBox.Size.z:F2}x{LimitBox.Size.y:F2}")} floor={floorY:F2} walls={walls?.Count??0} chunks={app.SceneSource?.Chunks.Count??0} total_ms={clock.Elapsed.TotalMilliseconds:F0}"));
+                if(runner!=null&&samMs>0)DevLog.Write(FormattableString.Invariant($"Reality select timing view_ms={viewMs:F0} sam_ms={samMs:F0} encoder_ms={runner.EncoderMs:F0} encoder_layers={runner.EncoderLayers} encoder_frames={runner.EncoderFrames} worst_frame_ms={worstFrame*1000:F0}"));
                 if(Current==State.Processing)Set(State.Waiting);
             }
         }
+
+        /// <summary>The longest frame while a pinch was processed, for the timing log line.</summary>
+        float worstFrame;
 
         void RealityLateUpdate()
         {
@@ -370,11 +388,27 @@ namespace TwinInspector
             var window=ObjectSelection.Grow(MaskBounds(mask),.08f,1024);
             // Seeds and depth window from the mask's own pixels cast onto the scene mesh.
             var hits=new List<Vector3>();var depths=new List<float>();var forward=view.Forward;
+            var rays=new List<Ray>();
             for(int y=0;y<48;y++)for(int x=0;x<48;x++)
             {
                 var p=new Vector2(Mathf.Lerp(window.xMin,window.xMax,(x+.5f)/48),Mathf.Lerp(window.yMin,window.yMax,(y+.5f)/48));
                 if(PickGeometry.Bilinear(mask,256,256,p.x/4-.5f,p.y/4-.5f)<=0)continue;
-                if(Physics.Raycast(view.RayAt(p),out var hit,10,SceneMask,QueryTriggerInteraction.Ignore)){hits.Add(hit.point);depths.Add(Vector3.Dot(hit.point-from,forward));}
+                rays.Add(view.RayAt(p));
+            }
+            // Up to 2304 rays against some 2000 scene-mesh colliders: as jobs over a frame or two, not on the main thread.
+            if(rays.Count>0)
+            {
+                var commands=new Unity.Collections.NativeArray<RaycastCommand>(rays.Count,Unity.Collections.Allocator.Persistent);
+                var results=new Unity.Collections.NativeArray<RaycastHit>(rays.Count,Unity.Collections.Allocator.Persistent);
+                Unity.Jobs.JobHandle handle=default;
+                try
+                {
+                    for(int i=0;i<rays.Count;i++)commands[i]=new RaycastCommand(rays[i].origin,rays[i].direction,new QueryParameters(SceneMask,false,QueryTriggerInteraction.Ignore,false),10);
+                    handle=RaycastCommand.ScheduleBatch(commands,results,32,1);Unity.Jobs.JobHandle.ScheduleBatchedJobs();
+                    do{await Awaitable.NextFrameAsync(token);}while(!handle.IsCompleted);handle.Complete();
+                    for(int i=0;i<rays.Count;i++){var hit=results[i];if(!hit.collider)continue;hits.Add(hit.point);depths.Add(Vector3.Dot(hit.point-from,forward));}
+                }
+                finally{handle.Complete();commands.Dispose();results.Dispose();}
             }
             if(hits.Count<6)return empty;
             depths.Sort();float near=Mathf.Max(.05f,depths[0]-.1f);
@@ -430,15 +464,19 @@ namespace TwinInspector
         /// <summary>The last SAM input and mask, for checking on the workstation (files/probes/reality_sam.jpg).</summary>
         static void SaveDebug(Color32[] pixels,float[] mask)
         {
-            try
+            // The 1024² tint and JPEG encoding took the main thread for a noticeable moment after every segmentation.
+            var folder=System.IO.Path.Combine(Application.persistentDataPath,"probes");
+            _=Task.Run(()=>
             {
-                var image=new Texture2D(1024,1024,TextureFormat.RGBA32,false);var copy=(Color32[])pixels.Clone();
-                for(int y=0;y<1024;y++)for(int x=0;x<1024;x++)if(mask[(y/4)*256+x/4]>0){var i=(1023-y)*1024+x;var c=copy[i];copy[i]=new Color32((byte)(c.r/3),(byte)(c.g/3+150),(byte)(c.b/3+150),255);}
-                image.SetPixels32(copy);image.Apply();
-                var folder=System.IO.Path.Combine(Application.persistentDataPath,"probes");System.IO.Directory.CreateDirectory(folder);
-                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,"reality_sam.jpg"),image.EncodeToJPG(80));Destroy(image);
-            }
-            catch(Exception error){DevLog.Write("Reality debug image: "+error.Message);}
+                try
+                {
+                    var copy=(Color32[])pixels.Clone();
+                    for(int y=0;y<1024;y++)for(int x=0;x<1024;x++)if(mask[(y/4)*256+x/4]>0){var i=(1023-y)*1024+x;var c=copy[i];copy[i]=new Color32((byte)(c.r/3),(byte)(c.g/3+150),(byte)(c.b/3+150),255);}
+                    var jpg=ImageConversion.EncodeArrayToJPG(copy,UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm,1024,1024,0,80);
+                    System.IO.Directory.CreateDirectory(folder);System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,"reality_sam.jpg"),jpg);
+                }
+                catch(Exception){} // a debugging aid only; DevLog is not written from worker threads
+            });
         }
 
         /// <summary>Recomputes the selection inside the box from the current scene mesh (it grows as the headset meshes more).</summary>

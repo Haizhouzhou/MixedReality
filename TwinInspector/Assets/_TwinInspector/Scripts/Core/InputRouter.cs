@@ -451,6 +451,13 @@ namespace TwinInspector
         public bool TrySingleSelect(out Vector3 position) => TrySelectPose(ActiveLeft,out position);
         public bool TryTwoHandSelect(out Vector3 left,out Vector3 right,bool handsOnly=false)
         { bool l=TrySelectPose(true,out left,handsOnly); bool r=TrySelectPose(false,out right,handsOnly); return l&&r; }
+        /// <summary>The owning ray's unfiltered source pose (the system's aim pose), before TrackedRayPose smooths it.</summary>
+        public bool TryRawAim(out Ray ray)
+        {
+            ray=default; if(Desktop || !owner) return false;
+            int index=rays.IndexOf(owner); if(index<0 || !sources[index] || !sources[index].Source) return false;
+            var source=sources[index].Source; ray=new Ray(source.position,source.forward); return true;
+        }
         public bool TryPalm(bool left,out Pose pose)
         {
             pose=default; if(Desktop || !origin || !focused) return false;
