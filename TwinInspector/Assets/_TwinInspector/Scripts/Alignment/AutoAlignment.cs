@@ -25,7 +25,9 @@ namespace TwinInspector
         const int DirectionBins = 18; // 10° bins of wall direction modulo 180°
         AppBootstrap app;
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
-        sealed class ChunkCoverage { public int Version; public float Walls, Floor, Ceiling; public readonly float[] Directions = new float[DirectionBins];
+        sealed class ChunkCoverage { public int Version; public float Floor, Ceiling;
+            /// <summary>Vertical surface per wall column (<see cref="AutoAligner.WallColumns"/> key): height bins and area.</summary>
+            public readonly Dictionary<long, (uint bits, float area)> Columns = new Dictionary<long, (uint, float)>();
             /// <summary>Horizontal surface area per 5 cm band of absolute height, independent of the floor reference.</summary>
             public readonly Dictionary<int, float> Levels = new Dictionary<int, float>(); }
         const float LevelBin = .05f;
@@ -192,7 +194,7 @@ namespace TwinInspector
 
         void Log(string label, AutoAligner.Result result, float started)
         {
-            DevLog.Write($"{label}: found={result.Found} reliable={result.Reliable} yaw={result.Yaw * Mathf.Rad2Deg:F2}° t={result.Translation:F3} inliers={result.Inliers:P0} rms={result.Rms * 100:F1}cm ambiguity={result.Ambiguity:F2} constraint={result.Constraint:F2} keptCurrent={result.KeptCurrent} ceiling={result.Ceiling:P0} of {result.CeilingPoints} pts{(result.CeilingIgnored ? " (ignored: agrees nowhere)" : "")} (scanned {Ceiling:F1}m²) floor={result.SceneFloor:F2} twinFloor={result.TwinFloor:F2} wallMinHeight={AutoAligner.WallBandLow:F1}m floorHint={lastFloorHint:F2} candidates={result.Candidates} walls={Walls:F1}m² reason='{result.Reason}' seconds={Time.realtimeSinceStartup - started:F1}");
+            DevLog.Write($"{label}: found={result.Found} reliable={result.Reliable} yaw={result.Yaw * Mathf.Rad2Deg:F2}° t={result.Translation:F3} inliers={result.Inliers:P0} rms={result.Rms * 100:F1}cm ambiguity={result.Ambiguity:F2} constraint={result.Constraint:F2} keptCurrent={result.KeptCurrent} ceiling={result.Ceiling:P0} of {result.CeilingPoints} pts{(result.CeilingIgnored ? " (ignored: agrees nowhere)" : "")} (scanned {Ceiling:F1}m²) floor={result.SceneFloor:F2} twinFloor={result.TwinFloor:F2} walls=floor-to-{AutoAligner.WallTopMin:F1}m floorHint={lastFloorHint:F2} candidates={result.Candidates} walls={Walls:F1}m² reason='{result.Reason}' seconds={Time.realtimeSinceStartup - started:F1}");
             if (result.All != null) foreach (var c in result.All) DevLog.Write($"  candidate yaw={c.yaw * Mathf.Rad2Deg:F2}° t={c.t:F2} inliers={c.inliers:P0} rms={c.rms * 100:F1}cm ceiling={c.ceiling:P0} of {c.ceilingPoints} score={c.score:P0}");
         }
 
@@ -364,6 +366,7 @@ namespace TwinInspector
         void Measure()
         {
             float walls = 0, floor = 0, ceiling = 0; var directions = new float[DirectionBins]; var levels = new Dictionary<int, float>();
+            var columns = new AutoAligner.WallColumns(); var columnArea = new Dictionary<long, float>();
             var chunks = app.SceneSource?.Chunks;
             if (chunks != null)
                 foreach (var chunk in chunks)
@@ -378,22 +381,40 @@ namespace TwinInspector
                             var cross = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]);
                             float area = cross.magnitude * .5f; if (area <= 0) continue;
                             float up = Mathf.Abs(cross.y) / (2 * area), height = (v[t[i]].y + v[t[i + 1]].y + v[t[i + 2]].y) / 3 - floorReference;
-                            if (up < .3f && height > AutoAligner.WallBandLow)
+                            if (AutoAligner.WallColumns.Vertical(cross / (2 * area)))
                             {
-                                c.Walls += area;
-                                float heading = Mathf.Repeat(Mathf.Atan2(cross.x, cross.z) * Mathf.Rad2Deg, 180);
-                                c.Directions[Mathf.Min(DirectionBins - 1, (int)(heading / (180f / DirectionBins)))] += area;
+                                // Which columns are walls is decided over all chunks below: a wall's top and bottom can lie in
+                                // different chunks.
+                                float low = Mathf.Min(v[t[i]].y, Mathf.Min(v[t[i + 1]].y, v[t[i + 2]].y)) - floorReference;
+                                float high = Mathf.Max(v[t[i]].y, Mathf.Max(v[t[i + 1]].y, v[t[i + 2]].y)) - floorReference;
+                                uint bits = 0; for (int b = AutoAligner.WallColumns.HeightBin(low); b <= AutoAligner.WallColumns.HeightBin(high); b++) bits |= 1u << b;
+                                var centre = (v[t[i]] + v[t[i + 1]] + v[t[i + 2]]) / 3; var (x, z) = AutoAligner.WallColumns.CellOf(centre);
+                                long key = AutoAligner.WallColumns.Key(x, z, AutoAligner.WallColumns.Direction(cross));
+                                c.Columns.TryGetValue(key, out var column); c.Columns[key] = (column.bits | bits, column.area + area);
                             }
                             else if (up > .9f && Mathf.Abs(height) < .3f) c.Floor += area;
                             else if (up > .9f && height > AutoAligner.CeilingAbove) c.Ceiling += area;
                             if (up > .9f) { int level = Mathf.FloorToInt((height + floorReference) / LevelBin); c.Levels.TryGetValue(level, out float sum); c.Levels[level] = sum + area; }
                         }
                     }
-                    walls += c.Walls; floor += c.Floor; ceiling += c.Ceiling;
-                    for (int b = 0; b < DirectionBins; b++) directions[b] += c.Directions[b];
+                    floor += c.Floor; ceiling += c.Ceiling;
+                    foreach (var column in c.Columns)
+                    {
+                        columnArea.TryGetValue(column.Key, out float sum); columnArea[column.Key] = sum + column.Value.area;
+                        columns.Add(column.Key, column.Value.bits);
+                    }
                     foreach (var level in c.Levels) { levels.TryGetValue(level.Key, out float sum); levels[level.Key] = sum + level.Value; }
                     ShowScan(chunk);
                 }
+            // Walls: vertical columns that rise from the floor to 2 m or more, counted whole (low part included).
+            var tall = new List<(int x, int z)>();
+            foreach (var column in columnArea)
+            {
+                var (x, z, d) = AutoAligner.WallColumns.Split(column.Key);
+                if (!columns.Tall(x, z, d)) continue;
+                walls += column.Value; directions[d] += column.Value; tall.Add((x, z));
+            }
+            UpdateWallMap(tall);
             Walls = walls; Floor = floor; Ceiling = ceiling; Cross = CrossArea(directions);
             if (FloorFromScan(levels)) { coverage.Clear(); nextCoverage = 0; } // re-measure walls and floor against the new floor
         }
@@ -436,6 +457,32 @@ namespace TwinInspector
         }
 
         static readonly int ScanFloorId = Shader.PropertyToID("_ScanFloor");
+        static readonly int WallMapId = Shader.PropertyToID("_ScanWallMap"), WallMapAreaId = Shader.PropertyToID("_ScanWallMapArea");
+        const int WallMapSize = 320; // cells of WallColumns.Cell (0.2 m): 64 m around where the scan started
+        Texture2D wallMap; byte[] wallPixels; int wallMapX0, wallMapZ0;
+        /// <summary>Floor-plan cells holding a floor-to-2 m wall, for ScanSurface.shader to colour them blue.</summary>
+        void UpdateWallMap(List<(int x, int z)> tall)
+        {
+            if (!wallMap)
+            {
+                wallMap = new Texture2D(WallMapSize, WallMapSize, TextureFormat.R8, false, true) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "Scan wall map" };
+                wallPixels = new byte[WallMapSize * WallMapSize];
+                var (cx, cz) = AutoAligner.WallColumns.CellOf(app.Viewer.transform.position);
+                wallMapX0 = cx - WallMapSize / 2; wallMapZ0 = cz - WallMapSize / 2;
+            }
+            System.Array.Clear(wallPixels, 0, wallPixels.Length);
+            // One cell of margin: a wall lying on a cell border has fragments in the neighbouring cell.
+            foreach (var (x, z) in tall)
+                for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                {
+                    int u = x + dx - wallMapX0, w = z + dz - wallMapZ0;
+                    if (u >= 0 && w >= 0 && u < WallMapSize && w < WallMapSize) wallPixels[w * WallMapSize + u] = 255;
+                }
+            wallMap.SetPixelData(wallPixels, 0); wallMap.Apply(false);
+            float cell = AutoAligner.WallColumns.Cell;
+            Shader.SetGlobalTexture(WallMapId, wallMap);
+            Shader.SetGlobalVector(WallMapAreaId, new Vector4(wallMapX0 * cell, wallMapZ0 * cell, WallMapSize * cell, WallMapSize * cell));
+        }
         void ShowScan(SurfaceChunk chunk)
         {
             if (!chunk.Filter) return;
@@ -460,7 +507,7 @@ namespace TwinInspector
 
         void OnDestroy()
         {
-            lifetime.Cancel(); lifetime.Dispose(); HideScan();
+            lifetime.Cancel(); lifetime.Dispose(); HideScan(); if (wallMap) Destroy(wallMap);
             if (scanMaterial) Destroy(scanMaterial);
             if (scanView && app && app.Style) app.Style.SetScanView(false);
         }

@@ -233,7 +233,7 @@
   "button.rescan": "重新扫描",
   "text.dragTwinHint": "也可指向模型捏合拖动；双手可旋转。",
   "text.autoAlign.coverage": "墙面 {0:F1} / {1:F0} m² · 地面 {2:F1} / {3:F0} m²",
-  "text.autoAlign.tip": "请边走边看墙面。只有 2 米以上的墙面才算，桌子和柜子不算。",
+  "text.autoAlign.tip": "请边走边看墙面。只有从地面连续高到 2 米以上的墙面才算，桌子和柜子不算。",
   "text.autoAlign.reviewTip": "模型已移动 {0:F2} m，旋转 {1:F1}°。确认即保存，取消则复原。",
   "text.autoAlign.matching": "正在将扫描与模型匹配…",
   "text.autoAlign.result": "匹配 {0:F0} % · 偏差 {1:F1} cm",

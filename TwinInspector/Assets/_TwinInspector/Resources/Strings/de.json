@@ -233,7 +233,7 @@
   "button.rescan": "Neu scannen",
   "text.dragTwinHint": "Oder auf den Zwilling zeigen und ziehen; zwei Hände drehen.",
   "text.autoAlign.coverage": "Wände {0:F1} / {1:F0} m² · Boden {2:F1} / {3:F0} m²",
-  "text.autoAlign.tip": "Den Wänden entlang gehen und sie ansehen. Nur Wand über 2 m zählt, keine Möbel.",
+  "text.autoAlign.tip": "Den Wänden entlang gehen und sie ansehen. Nur Wände vom Boden bis über 2 m zählen.",
   "text.autoAlign.reviewTip": "Zwilling {0:F2} m verschoben, {1:F1}° gedreht. Bestätigen speichert, Abbrechen verwirft.",
   "text.autoAlign.matching": "Scan wird mit dem Zwilling abgeglichen…",
   "text.autoAlign.result": "Treffer {0:F0} % · Abweichung {1:F1} cm",
