@@ -556,3 +556,15 @@ Branch `test-demo`, started from `origin/main` v1.11.0 (`52a3bb3`); the `test-hg
 **Not changed on request.** The floor normal tolerance for scan colours and floor estimation stays as in v1.11.0.
 
 **Tests.** New `SpaceDirectoryInputTests` and `HandRayTests`. Not yet run in Unity or on the headset at the time of writing.
+
+## v1.12.1 — headset feedback on v1.12.0 — 2026-12-06
+
+Inspector2 `1.12.0-demo.de109cd` (code 20) was installed and tried in HG E3.
+
+**Hand ray visible.** The 2→1 mm black ink line vanished against the dark room and black buttons. Hand lines are now 4.5→3 mm in the accent red (#E30613), 45 % opaque at the hand and solid at the panel, drawn with `OverlayLine` over panels and the twin.
+
+**Hand ray always shown.** The ray appeared only while a hand owned the pointer (pinching or aiming at a panel), and in Tap mode never away from the panels, so during Annotate and Select object it came and went. Each tracked hand that is not tapping a panel now shows its ray to the twin or scanned room (20 m) or 1.5 m along it. Select object keeps only its dot.
+
+**Taps across panel edges.** Near/far switching measured the fingertip's distance only while it was in front of a panel rectangle; crossing an edge read as infinitely far and turned the hand into a ray mid-tap. Distance is now to the closest point of the rectangle, and a hand whose poke is pressing keeps the fingertip until release.
+
+**Grey scan below 2 m is intended.** With walls counted only from 2 m, vertical scan below that height (furniture band) stays grey; blue is wall evidence. In the test, walls reached 10.6/6 m² but cross walls only 0.1/1.5 m²: a perpendicular wall above 2 m must be scanned before matching.

@@ -83,7 +83,7 @@ namespace TwinInspector
             if(active&&reality&&Physics.Raycast(app.Input.Aim,out var hit,8,SceneMask,QueryTriggerInteraction.Ignore)){PointerValid=true;PointerPoint=hit.point;}
             if(active&&twin&&app.Input.HasBuildingHit){PointerValid=true;PointerPoint=app.Input.BuildingHit.point;}
             EnsurePointerVisuals();
-            pointerLine.enabled=active;pointerDot.gameObject.SetActive(active&&PointerValid);
+            pointerLine.enabled=false;pointerDot.gameObject.SetActive(active&&PointerValid); // the hand line (InputRouter) draws the ray itself
             if(twin&&selecting)LogTwinPointer(active);
             if(!active)return;
             var start=app.Input.Aim.origin;var end=PointerValid?PointerPoint:app.Input.Aim.GetPoint(1.5f);

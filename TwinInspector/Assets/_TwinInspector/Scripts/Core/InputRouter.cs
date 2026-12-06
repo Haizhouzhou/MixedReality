@@ -182,24 +182,45 @@ namespace TwinInspector
                 // while the hand pointed at the panel (Nov 21 log), which hid the line.
                 Vector3 panelPoint=default; bool aiming=PinchOnPanels && PanelHit(ray,out panelPoint);
                 // A hand within reach of a panel is tapping, not pointing: its aim pose then runs along the panel, not at it.
-                bool tapping=handNear[side];
-                // The found-hand stub announces a ray for pressing panels; in Tap mode there is none, so it is not drawn.
-                bool stub=PinchOnPanels && Time.unscaledTime-handSince[side]<=StubSeconds;
-                if(!ray || !Available(ray) || tapping || !aiming && !stub) { if(handLines[side]) handLines[side].enabled=false; continue; }
+                // In Tap mode a hand always counts as near; away from the panels it still pinches the twin, so it shows its ray there.
+                bool tapping=handNear[side] && handDistance[side]<NearLeave;
+                // Shown whenever the hand is tracked and not tapping, also before it pinches: during Annotate and Select object
+                // the ray used to appear only while a hand owned the pointer, so it seemed to come and go (field test).
+                if(!ray || !Available(ray) || tapping) { if(handLines[side]) handLines[side].enabled=false; continue; }
                 var line=handLines[side];
                 if(!line)
                 {
                     line=handLines[side]=new GameObject(side==0?"Left hand line":"Right hand line").AddComponent<LineRenderer>();
-                    line.useWorldSpace=true; line.positionCount=2; line.startWidth=.002f; line.endWidth=.001f;
+                    // 2 mm black ink vanished against the dark room and the black buttons (field test): a wider line in the
+                    // accent red, fading towards the hand, drawn over panels and the twin.
+                    line.useWorldSpace=true; line.positionCount=2; line.startWidth=.0045f; line.endWidth=.003f; line.numCapVertices=4;
                     line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off; line.receiveShadows=false;
+                    line.sortingOrder=HandsOnTop.HandSorting-1;
                 }
                 // A line made before the design resources loaded (a hand found during start-up) had no material and drew in
-                // Unity's magenta "missing material" colour; assign the ink whenever it is still missing.
-                if(!line.sharedMaterial) { var tokens=AppBootstrap.Instance ? AppBootstrap.Instance.Tokens : null; if(tokens) line.sharedMaterial=tokens.InkMaterial; }
+                // Unity's magenta "missing material" colour; assign it whenever it is still missing.
+                if(!line.sharedMaterial) line.sharedMaterial=HandLineMaterial();
+                var accent=AppBootstrap.Instance && AppBootstrap.Instance.Tokens ? AppBootstrap.Instance.Tokens.Accent : new Color(.89f,.02f,.07f);
+                line.startColor=new Color(accent.r,accent.g,accent.b,.45f); line.endColor=new Color(accent.r,accent.g,accent.b,1);
                 var start=ray.rayOriginTransform.position;
-                var end=ray==owner && OverUI && HasPointer ? PointerPosition : aiming ? panelPoint : start+ray.rayOriginTransform.forward*StubLength;
+                var end=ray==owner && OverUI && HasPointer ? PointerPosition : aiming ? panelPoint : SceneEnd(ray.rayOriginTransform);
                 line.enabled=true; line.SetPosition(0,start); line.SetPosition(1,end);
             }
+        }
+        /// <summary>Where a hand ray meets the twin or the scanned room within 20 m, or 1.5 m along it.</summary>
+        static Vector3 SceneEnd(Transform origin)
+        {
+            var aim=new Ray(origin.position,origin.forward);
+            return Physics.Raycast(aim,out var hit,20,SurfaceMask,QueryTriggerInteraction.Ignore) ? hit.point : aim.GetPoint(1.5f);
+        }
+        static Material handLineMaterial;
+        static Material HandLineMaterial()
+        {
+            if(handLineMaterial) return handLineMaterial;
+            var shader=Shader.Find("TwinInspector/OverlayLine");
+            if(shader) handLineMaterial=new Material(shader){ name="Hand line", renderQueue=HandsOnTop.FeedbackQueue };
+            else { var tokens=AppBootstrap.Instance ? AppBootstrap.Instance.Tokens : null; handLineMaterial=tokens ? tokens.InkMaterial : null; }
+            return handLineMaterial;
         }
         /// <summary>One log line whenever a hand's ray appears or disappears, with the reason it is missing.</summary>
         void LogHandState(int side,XRRayInteractor ray)
@@ -261,6 +282,7 @@ namespace TwinInspector
         const float NearEnter=.15f, NearLeave=.25f;
         /// <summary>Tap or Both: each hand taps when its fingertip is near a panel and pinches with the ray otherwise, decided by
         /// distance with hysteresis (15 cm in, 25 cm out). Only one of the two can press at a time, so they no longer compete.</summary>
+        readonly float[] handDistance={float.PositiveInfinity,float.PositiveInfinity};
         void UpdateNearFar()
         {
             if(!PokeEnabled || !modality) { handNear[0]=handNear[1]=false; return; }
@@ -269,25 +291,39 @@ namespace TwinInspector
                 var group=side==0?modality.leftHand:modality.rightHand; if(!group) continue;
                 var pokes=group.GetComponentsInChildren<XRPokeInteractor>(true); if(pokes.Length==0) continue;
                 var tip=pokes[0].attachTransform ? pokes[0].attachTransform.position : pokes[0].transform.position;
-                float distance=DistanceToPanel(tip);
+                float distance=DistanceToPanel(tip); handDistance[side]=distance;
                 bool near=!PinchOnPanels || (handNear[side] ? distance<NearLeave : distance<NearEnter); // Tap only: always the fingertip
+                // A press in progress keeps its fingertip: switching to the ray mid-tap dropped the tap (finger sliding off an edge).
+                if(handNear[side] && !near && PokePressing(pokes)) near=true;
                 if(near!=handNear[side]) DevLog.Write($"Input: {(side==0?"left":"right")} hand {(near?"taps (near the menu)":"points (away from the menu)")}");
                 handNear[side]=near;
                 foreach(var poke in pokes) if(poke.enabled!=near) poke.enabled=near;
             }
         }
-        /// <summary>Distance from the point to the nearest visible panel whose rectangle it lies in front of or behind; infinity if none.</summary>
+        /// <summary>Distance from the point to the closest point of the nearest visible panel rectangle; infinity if none.
+        /// Measured to the rectangle, not only in front of it: a fingertip crossing a panel edge used to jump to infinity and
+        /// flip the hand from tapping to pointing in the middle of a tap (field test, Dec 6).</summary>
         float DistanceToPanel(Vector3 point)
         {
             float best=float.PositiveInfinity;
             foreach(var panel in panels)
             {
                 if(!panel || !panel.isActiveAndEnabled) continue;
-                var rect=(RectTransform)panel.transform;
-                if(!rect.rect.Contains((Vector2)rect.InverseTransformPoint(point))) continue;
-                best=Mathf.Min(best,Mathf.Abs(new Plane(rect.forward,rect.position).GetDistanceToPoint(point)));
+                best=Mathf.Min(best,DistanceToRectangle((RectTransform)panel.transform,point));
             }
             return best;
+        }
+        public static float DistanceToRectangle(RectTransform rect,Vector3 point)
+        {
+            var local=rect.InverseTransformPoint(point); var r=rect.rect;
+            var closest=new Vector3(Mathf.Clamp(local.x,r.xMin,r.xMax),Mathf.Clamp(local.y,r.yMin,r.yMax),0);
+            return Vector3.Distance(rect.TransformPoint(closest),point);
+        }
+        static bool PokePressing(XRPokeInteractor[] pokes)
+        {
+            foreach(var poke in pokes)
+                if(poke && poke.enabled && (poke.hasSelection || poke.TryGetUIModel(out var model) && model.select)) return true;
+            return false;
         }
         /// <summary>The point lies in front of or behind a visible panel, within 20 cm of its surface.</summary>
         bool NearPanel(Vector3 point)
