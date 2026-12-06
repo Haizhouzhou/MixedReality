@@ -233,7 +233,7 @@
   "button.rescan": "Riscansiona",
   "text.dragTwinHint": "Oppure punta il gemello e trascina; due mani lo ruotano.",
   "text.autoAlign.coverage": "Pareti {0:F1} / {1:F0} m² · Pavimento {2:F1} / {3:F0} m²",
-  "text.autoAlign.tip": "Cammina lentamente lungo le pareti guardandole. Il gemello si aggancia quando due risultati coincidono.",
+  "text.autoAlign.tip": "Cammina lungo le pareti guardandole. Contano solo le pareti sopra i 2 m, non i mobili.",
   "text.autoAlign.reviewTip": "Gemello spostato di {0:F2} m e ruotato di {1:F1}°. Conferma salva, Annulla ripristina.",
   "text.autoAlign.matching": "Confronto della scansione con il gemello…",
   "text.autoAlign.result": "Corrisp. {0:F0} % · scarto {1:F1} cm",

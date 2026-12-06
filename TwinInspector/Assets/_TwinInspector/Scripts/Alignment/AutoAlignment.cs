@@ -192,7 +192,7 @@ namespace TwinInspector
 
         void Log(string label, AutoAligner.Result result, float started)
         {
-            DevLog.Write($"{label}: found={result.Found} reliable={result.Reliable} yaw={result.Yaw * Mathf.Rad2Deg:F2}° t={result.Translation:F3} inliers={result.Inliers:P0} rms={result.Rms * 100:F1}cm ambiguity={result.Ambiguity:F2} constraint={result.Constraint:F2} keptCurrent={result.KeptCurrent} ceiling={result.Ceiling:P0} of {result.CeilingPoints} pts{(result.CeilingIgnored ? " (ignored: agrees nowhere)" : "")} (scanned {Ceiling:F1}m²) floor={result.SceneFloor:F2} floorHint={lastFloorHint:F2} candidates={result.Candidates} walls={Walls:F1}m² reason='{result.Reason}' seconds={Time.realtimeSinceStartup - started:F1}");
+            DevLog.Write($"{label}: found={result.Found} reliable={result.Reliable} yaw={result.Yaw * Mathf.Rad2Deg:F2}° t={result.Translation:F3} inliers={result.Inliers:P0} rms={result.Rms * 100:F1}cm ambiguity={result.Ambiguity:F2} constraint={result.Constraint:F2} keptCurrent={result.KeptCurrent} ceiling={result.Ceiling:P0} of {result.CeilingPoints} pts{(result.CeilingIgnored ? " (ignored: agrees nowhere)" : "")} (scanned {Ceiling:F1}m²) floor={result.SceneFloor:F2} twinFloor={result.TwinFloor:F2} wallMinHeight={AutoAligner.WallBandLow:F1}m floorHint={lastFloorHint:F2} candidates={result.Candidates} walls={Walls:F1}m² reason='{result.Reason}' seconds={Time.realtimeSinceStartup - started:F1}");
             if (result.All != null) foreach (var c in result.All) DevLog.Write($"  candidate yaw={c.yaw * Mathf.Rad2Deg:F2}° t={c.t:F2} inliers={c.inliers:P0} rms={c.rms * 100:F1}cm ceiling={c.ceiling:P0} of {c.ceilingPoints} score={c.score:P0}");
         }
 

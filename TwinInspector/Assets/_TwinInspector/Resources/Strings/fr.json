@@ -233,7 +233,7 @@
   "button.rescan": "Rescanner",
   "text.dragTwinHint": "Ou visez le jumeau et pincez-glissez ; deux mains le tournent.",
   "text.autoAlign.coverage": "Murs {0:F1} / {1:F0} m² · Sol {2:F1} / {3:F0} m²",
-  "text.autoAlign.tip": "Longez lentement les murs en les regardant. Le jumeau se cale dès que deux résultats concordent.",
+  "text.autoAlign.tip": "Longez les murs en les regardant. Seuls les murs au-dessus de 2 m comptent.",
   "text.autoAlign.reviewTip": "Jumeau déplacé de {0:F2} m et tourné de {1:F1}°. Confirmer l'enregistre, Annuler le remet.",
   "text.autoAlign.matching": "Comparaison du scan avec le jumeau…",
   "text.autoAlign.result": "Accord {0:F0} % · écart {1:F1} cm",

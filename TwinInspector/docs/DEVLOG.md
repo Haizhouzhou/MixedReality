@@ -539,3 +539,20 @@ Developed on macOS with Unity 6000.3.26f1 (Hongrui Wu). Version 1.7.0 (code 11).
 - Colour cameras for Reality mode: one checkerboard calibration (intrinsics with fisheye distortion, camera-to-head pose, latency) per headset, then SAM on the camera frame.
 - Part 2 main line: occupancy grid from depth against the twin for Missing/Extra detection per object.
 - Housekeeping: delete the old Bee cache folder (12 GB) and the duplicate dev APKs on the Desktop; consider moving `Mesh` out of iCloud; share one keystore so builds from other machines update in place.
+
+
+## v1.12.0 — HG E3 demo fixes — 2026-12-06 (Europe/Zurich)
+
+Branch `test-demo`, started from `origin/main` v1.11.0 (`52a3bb3`); the `test-hg-e3` field branch is not included. Version 1.12.0 (code 17).
+
+**Space directory uses the ray.** While Choose a space or its confirmation is shown, panels are pressed with the hand ray and a pinch whatever the saved input preference (fingertip taps on the rows often did not open a space). The saved preference is unchanged and returns once a space is chosen; a held pinch finishes on the ray before switching back.
+
+**Walls from 2 m.** Auto align takes vertical surfaces as walls only from 2 m above the floor, with no upper limit, in coverage, the floor-plan search, ICP, evaluation and the scan colours: desks and cabinets between 0.8 and 2 m pulled matches off. The twin's wall band counts from its main floor near the datum (`AutoAligner.TwinFloor`), because the HG E3 hall floor lies 0.42 m below the space datum (measured from the 28 LOD0 tiles: 268 m² at −0.42 m, 100 m² of corridor at +0.02 m). Guidance in all five languages says only walls above 2 m count; Chinese font subsets regenerated; `check_text_fit.py` passes for the guidance.
+
+**Floor grid.** The metre grid followed the datum for the whole space and so floated 0.42 m above the E3 hall floor. It now lies on the lowest upward twin surface 0.4–2.6 m below the viewer (stepping through desks on the same tile collider), probed at 4 Hz and eased at 0.5 m/s.
+
+**Hand ray.** The system aim pose did not follow the hand on the headset (fixed direction from the fingertip in the field test; 50–110° to the side in the Dec 3 log). Hand rays now start at the pinch point and run from an estimated shoulder (25 cm below, 18 cm beside the head) through the thumb and index knuckles; the aim pose is the fallback when joints are not tracked.
+
+**Not changed on request.** The floor normal tolerance for scan colours and floor estimation stays as in v1.11.0.
+
+**Tests.** New `SpaceDirectoryInputTests` and `HandRayTests`. Not yet run in Unity or on the headset at the time of writing.

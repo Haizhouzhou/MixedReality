@@ -20,10 +20,15 @@ namespace TwinInspector
         /// <summary>Near poke on panels, chosen in Preferences > Input (Pinch, Tap or Both). Off: the poke interactors and the
         /// pointing-gesture switch that turns the hand ray off are disabled. On: both work as in the original rig, and the hand ray
         /// is switched off while the hand makes a pointing (poke) shape, so a tap cannot also count as a pinch.</summary>
-        public static bool PokeEnabled => InteractionPreferences.Tap;
+        public static bool PokeEnabled => ResolvePanelPressMode(InteractionPreferences.Press,SpaceDirectoryShown)!=InteractionPreferences.PressMode.Pinch;
         /// <summary>Hand rays press panels by pinching (Pinch or Both). Off (Tap only): hand rays do not press panels, but still
         /// pinch the twin; controllers are unaffected.</summary>
-        public static bool PinchOnPanels => InteractionPreferences.Pinch;
+        public static bool PinchOnPanels => ResolvePanelPressMode(InteractionPreferences.Press,SpaceDirectoryShown)!=InteractionPreferences.PressMode.Tap;
+        /// <summary>The space directory always uses the hand ray and pinch: fingertip taps on its rows were unreliable on the
+        /// headset (rows did not open). The saved preference returns as soon as a space is chosen or the directory is hidden.</summary>
+        public static InteractionPreferences.PressMode ResolvePanelPressMode(InteractionPreferences.PressMode saved,bool spaceDirectoryActive)
+            => spaceDirectoryActive ? InteractionPreferences.PressMode.Pinch : saved;
+        static bool SpaceDirectoryShown { get { var app=AppBootstrap.Instance; return app && app.UI && app.UI.SpaceDirectoryActive; } }
         bool? pokeApplied;
         readonly LineRenderer[] handLines=new LineRenderer[2];
         readonly string[] handState={"",""};
@@ -80,7 +85,7 @@ namespace TwinInspector
                 // Hands press UI with the same pinch as select. The sample binds UI press to the hand-interaction "aim activate"
                 // signal, which is not the pinch on every runtime.
                 if(rays[i] && sources[i] && sources[i].Hand && rays[i].uiPressInput!=rays[i].selectInput) rays[i].uiPressInput=rays[i].selectInput;
-            if(origin && pokeApplied!=PokeEnabled) ApplyPressMode();
+            RefreshPressMode();
             if(!pinchPressReady) pinchPressReady=PressFromPinchValue();
             if(pinchPressReady) LinkHandReaders();
             panels.Clear(); panels.AddRange(FindObjectsByType<PanelBase>(FindObjectsInactive.Exclude,FindObjectsSortMode.None));
@@ -126,9 +131,11 @@ namespace TwinInspector
                 if(component && component.GetType().Name=="PokeGestureDetector") component.enabled=false;
             for(int i=0;i<rays.Count;i++) if(rays[i] && sources[i] && sources[i].Hand && !rays[i].enabled) rays[i].enabled=true;
             handNear[0]=handNear[1]=false;
-            DevLog.Write("Input: "+InteractionPreferences.Press+(on?", the fingertip presses panels":"")+(PinchOnPanels?", the hand ray presses panels":""));
+            DevLog.Write("Input: "+InteractionPreferences.Press+(SpaceDirectoryShown?" (space directory: ray pinch)":"")+(on?", the fingertip presses panels":"")+(PinchOnPanels?", the hand ray presses panels":""));
         }
-        public void RefreshPressMode() { if(origin && pokeApplied!=PokeEnabled) ApplyPressMode(); }
+        /// <summary>Applies a changed preference or directory visibility, but never in the middle of a press: a pinch that chose a
+        /// space finishes on the ray before the fingertip takes over.</summary>
+        public void RefreshPressMode() { if(origin && pokeApplied!=PokeEnabled && !Held) ApplyPressMode(); }
         /// <summary>One log line when a hand starts or ends a pinch: what the ray saw and which inputs fired.</summary>
         void LogPinches()
         {
@@ -361,6 +368,7 @@ namespace TwinInspector
         {
             if(!origin || !viewer) return;
             UpdateDesktopMode(); if(Time.unscaledTime>=discoverAt) Discover();
+            RefreshPressMode(); // the space directory opening or closing takes effect on the next input frame
             if(Desktop || !focused) { owner=null; foreach(var ray in rays) if(ray) ray.enableUIInteraction=false; return; }
             var left=ActiveRay(true); var right=ActiveRay(false);
             int current=owner ? (IsLeft(owner)?0:1) : -1;

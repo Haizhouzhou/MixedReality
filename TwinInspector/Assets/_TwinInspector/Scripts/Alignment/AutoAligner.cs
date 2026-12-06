@@ -39,6 +39,8 @@ namespace TwinInspector
             public int CeilingPoints;
             /// <summary>Ceiling was scanned but agreed for no candidate, so it was left out of the decision.</summary>
             public bool CeilingIgnored;
+            /// <summary>The twin's main floor used for the wall band (see <see cref="AutoAligner.TwinFloor"/>).</summary>
+            public float TwinFloor;
             /// <summary>Enough ceiling under twin ceiling was scanned for the ceiling to count.</summary>
             public bool CeilingSeen => CeilingPoints >= MinCeilingPoints;
             /// <summary>No ceiling to judge by, or the ceiling heights agree: a placement under a ceiling of another height is wrong.</summary>
@@ -47,8 +49,9 @@ namespace TwinInspector
             public bool Reliable => Found && Inliers >= .45f && Rms <= .04f && Ambiguity >= 1.15f && !Slides && CeilingAgrees;
         }
 
-        /// <remarks>Walls count from 0.8 m above the floor: below that, desks, chairs and boxes that the twin may not have dominate.</remarks>
-        public const float Voxel = .05f, GridCell = .2f, WallBandLow = .8f, WallBandHigh = 2.2f, MinConstraint = .12f;
+        /// <remarks>Walls count from 2 m above the floor, with no upper limit: below that, desks, cabinets, chairs and boxes that the
+        /// twin may not have look like walls (field test, HG E3). Only structure above head height is trusted.</remarks>
+        public const float Voxel = .05f, GridCell = .2f, WallBandLow = 2f, WallBandHigh = float.PositiveInfinity, MinConstraint = .12f;
         /// <remarks>Ceilings: horizontal surfaces at least 2.2 m above the floor (above heads and most furniture). Sections and
         /// floors of a building differ in ceiling height, so the ceiling tells apart places whose walls look alike.</remarks>
         public const float CeilingAbove = 2.2f, CeilingTolerance = .15f;
@@ -153,6 +156,26 @@ namespace TwinInspector
             return n > 0 ? sum / n : centre;
         }
 
+        /// <summary>The twin's main floor: the horizontal level within 1.5 m of <paramref name="datum"/> with the most surface,
+        /// or <paramref name="datum"/> when the twin has hardly any floor there.</summary>
+        public static float TwinFloor(Cloud twin, float datum)
+        {
+            const float bin = .02f, range = 1.5f;
+            int bins = Mathf.CeilToInt(2 * range / bin); var counts = new int[bins];
+            for (int i = 0; i < twin.Count; i++)
+            {
+                if (twin.Normals[i].y < .9f) continue;
+                int b = Mathf.FloorToInt((twin.Points[i].y - (datum - range)) / bin);
+                if (b >= 0 && b < bins) counts[b]++;
+            }
+            int peak = 0; for (int b = 1; b < bins; b++) if (counts[b] > counts[peak]) peak = b;
+            if (counts[peak] < 40) return datum;
+            float centre = datum - range + (peak + .5f) * bin, sum = 0; int n = 0;
+            for (int i = 0; i < twin.Count; i++)
+                if (twin.Normals[i].y >= .9f && Mathf.Abs(twin.Points[i].y - centre) <= .03f) { sum += twin.Points[i].y; n++; }
+            return n > 0 ? sum / n : centre;
+        }
+
         static bool Ceiling(Vector3 p, Vector3 n, float floor) => Mathf.Abs(n.y) > .9f && p.y > floor + CeilingAbove;
 
         static bool Wall(Vector3 p, Vector3 n, float floor) => Mathf.Abs(n.y) < .3f && p.y > floor + WallBandLow && p.y < floor + WallBandHigh;
@@ -176,6 +199,9 @@ namespace TwinInspector
         {
             var result = new Result { Reason = "" };
             if (twin.Count < 100 || scene.Count < 100) { result.Reason = "too few points"; return result; }
+            // The space's datum is not always the floor of the room being scanned (HG E3 hall lies 0.42 m below it), so the wall
+            // band and the starting height count from the twin's main floor near the datum.
+            twinFloor = TwinFloor(twin, twinFloor); result.TwinFloor = twinFloor;
             float sceneFloor = EstimateFloor(scene, headY, floorHint);
             bool floorKnown = !float.IsNaN(sceneFloor);
             if (!floorKnown) sceneFloor = headY - 1.6f;

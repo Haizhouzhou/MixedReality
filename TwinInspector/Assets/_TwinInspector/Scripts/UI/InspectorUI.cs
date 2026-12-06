@@ -28,6 +28,9 @@ namespace TwinInspector
         string pendingSpace;
         public string Page => page;
         public PanelBase Panel => panel;
+        /// <summary>The space directory (or its confirmation) is shown and can take input. While it is, panels are pressed with
+        /// the hand ray and a pinch whatever the saved input preference; the preference itself is not changed.</summary>
+        public bool SpaceDirectoryActive => isActiveAndEnabled && (page == "space" || page == "spaceConfirm") && panel && panel.isActiveAndEnabled && panel.Fade > .5f;
 
         public void Initialize(AppBootstrap application)
         {
