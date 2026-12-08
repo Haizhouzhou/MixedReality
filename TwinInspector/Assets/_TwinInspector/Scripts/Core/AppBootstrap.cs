@@ -73,6 +73,8 @@ namespace TwinInspector
 
         void Awake()
         {
+            // First line of every session, so a log always says which build produced it.
+            DevLog.Write($"TwinInspector {Application.version} on {SystemInfo.deviceModel}");
             Instance = this;
             if(!settings) settings=Resources.Load<Settings>("Settings");
             Physics.queriesHitBackfaces=true;

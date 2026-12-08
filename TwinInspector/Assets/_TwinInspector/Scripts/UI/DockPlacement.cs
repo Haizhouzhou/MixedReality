@@ -12,13 +12,12 @@ namespace TwinInspector
         /// it: its inner edge stays at least EdgeMargin degrees from the centre of view, so a wide strip sits further out than
         /// the saved sideways angle. It sets off only when
         /// - the viewer has stepped more than StepDistance (or StepHeight up or down) from where it last settled,
-        /// - the head has turned away from it by more than TurnAwayLimit degrees (it was heading out of view, or behind),
-        /// - the head has turned past its far edge, so it would sit on the wrong side, or
-        /// - it has covered the centre of view for CenterGrace seconds while nobody used it (looking past it, not at it).
-        /// Using it (a hand ray on a panel, a press, a palm summon) lets it stay in the middle for EngagedSeconds.
+        /// - the head has turned away from it by more than TurnAwayLimit degrees (it was heading out of view, or behind), or
+        /// - the head has turned past its far edge, so it would sit on the wrong side.
+        /// Looking straight at it never moves it: head direction alone cannot tell reading the dock from looking past it.
         /// Once moving it follows the head smoothly (walking included) and settles again once the viewer stands still and
         /// it has arrived beside them.</summary>
-        public const float EdgeMargin=5, LookPad=5, TurnAwayLimit=30, CenterGrace=1.5f, EngagedSeconds=6, SettleTurnSpeed=25;
+        public const float EdgeMargin=5, LookPad=5, TurnAwayLimit=30, SettleTurnSpeed=25;
         public const float StepDistance=.35f, StepHeight=.2f, StillSpeed=.15f, ArriveDistance=.02f, ArriveAngle=1;
         public const float FollowSeconds=.3f, YawSeconds=.3f, JumpDistance=1.5f;
 
@@ -40,9 +39,6 @@ namespace TwinInspector
             float side=savedYaw<0?-1:1;
             return side*Mathf.Max(Mathf.Abs(savedYaw),halfAngle+EdgeMargin);
         }
-
-        /// <summary>True when the dock covers the centre of view; <paramref name="dockAngle"/> is the dock centre's signed angle from the head direction.</summary>
-        public static bool CoversCentre(float dockAngle,float halfAngle) => Mathf.Abs(dockAngle)<halfAngle;
 
         /// <summary>True when the head has turned so far that the dock must come back beside it: past its far edge, or away from it.</summary>
         public static bool OutOfPlace(float dockAngle,float restYaw,float halfAngle)

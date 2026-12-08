@@ -33,8 +33,9 @@ namespace TwinInspector
             public bool KeptCurrent;
             public int Candidates;
             public string Reason;
-            /// <summary>Every refined candidate (yaw, translation, wall inlier fraction, RMS, ceiling share and count, combined score), for logs and review.</summary>
-            public (float yaw, Vector3 t, float inliers, float rms, float ceiling, int ceilingPoints, float score)[] All;
+            /// <summary>Every refined candidate (yaw, translation, wall inlier fraction, RMS, ceiling share and count, combined score,
+            /// twin floor points behind its height), for logs and review.</summary>
+            public (float yaw, Vector3 t, float inliers, float rms, float ceiling, int ceilingPoints, float score, int floorPoints)[] All;
             public bool Slides => Found && Constraint < MinConstraint;
             /// <summary>Share of scanned ceiling points that meet a twin ceiling at the same height (within 15 cm), counted only
             /// where the twin has a ceiling above them; <see cref="CeilingPoints"/> is how many were counted.</summary>
@@ -44,6 +45,9 @@ namespace TwinInspector
             public bool CeilingIgnored;
             /// <summary>The twin's main floor used for the wall band (see <see cref="AutoAligner.TwinFloor"/>).</summary>
             public float TwinFloor;
+            /// <summary>Scanned floor points that found twin floor under them and set the height. Under 50, the height came from
+            /// the twin's main floor instead of the floor under the scan.</summary>
+            public int FloorPoints;
             /// <summary>Enough ceiling under twin ceiling was scanned for the ceiling to count.</summary>
             public bool CeilingSeen => CeilingPoints >= MinCeilingPoints;
             /// <summary>No ceiling to judge by, or the ceiling heights agree: a placement under a ceiling of another height is wrong.</summary>
@@ -258,7 +262,7 @@ namespace TwinInspector
         {
             var result = new Result { Reason = "" };
             if (twin.Count < 100 || scene.Count < 100) { result.Reason = "too few points"; return result; }
-            // The space's datum is not always the floor of the room being scanned (HG E3 hall lies 0.42 m below it), so the wall
+            // The space's datum is not always the floor of the room being scanned (in HG E3 the corridor lies 0.42 m above the hall), so the wall
             // band and the starting height count from the twin's main floor near the datum.
             twinFloor = TwinFloor(twin, twinFloor); result.TwinFloor = twinFloor;
             float sceneFloor = EstimateFloor(scene, headY, floorHint);
@@ -288,7 +292,7 @@ namespace TwinInspector
 
             var index = new SpatialIndex(twin, .25f);
             var sample = Subsample(Structure(scene, sceneFloor), MaxIcpPoints);
-            var refined = new List<(float yaw, Vector3 t, float inliers, float rms, float ceiling, int ceilingPoints, float score)>();
+            var refined = new List<(float yaw, Vector3 t, float inliers, float rms, float ceiling, int ceilingPoints, float score, int floorPoints)>();
             // The current alignment always competes, so a nearly right twin is refined rather than replaced by a look-alike.
             var tries = new List<(float yaw, Vector3 t)> { (0, new Vector3(0, dy, 0)) };
             for (int i = 0; i < Math.Min(IcpCandidates, starts.Count); i++) tries.Add((starts[i].yaw, starts[i].t));
@@ -297,10 +301,11 @@ namespace TwinInspector
                 var (yaw, t) = Icp(index, sample, startYaw, startT, !floorKnown);
                 // Height from the twin's own floor under the scan, not the space's datum: a room whose floor lies off the
                 // datum would otherwise sit too high or low, which walls do not notice but ceilings and the overlay do.
-                if (floorKnown) { var (offset, counted) = heights.Offset(floorSample, yaw, t, .6f); if (counted >= 50) t.y += offset; }
+                int floorPoints = 0;
+                if (floorKnown) { var (offset, counted) = heights.Offset(floorSample, yaw, t, .6f); floorPoints = counted; if (counted >= 50) t.y += offset; }
                 var (inliers, rms) = Evaluate(index, sample, yaw, t, sceneFloor);
                 var (ceilingShare, ceilingPoints) = heights.Ceiling(ceiling, yaw, t);
-                refined.Add((yaw, t, inliers, rms, ceilingShare, ceilingPoints, Score(inliers, ceilingShare, ceilingPoints, ceiling.Count)));
+                refined.Add((yaw, t, inliers, rms, ceilingShare, ceilingPoints, Score(inliers, ceilingShare, ceilingPoints, ceiling.Count), floorPoints));
             }
             // When no candidate's ceiling agrees at all, the twin's ceiling differs from the room (suspended ceiling, lamps,
             // ducts) or was not captured: then the ceiling cannot tell candidates apart and must not count against them.
@@ -338,7 +343,7 @@ namespace TwinInspector
                 if (Distinct(r.yaw, r.t, pick.yaw, pick.t) && (!kept || Near(r.yaw, r.t))) runnerUp = Math.Max(runnerUp, r.score);
             result.Found = true; result.Yaw = Mathf.Repeat(pick.yaw + Mathf.PI, 2 * Mathf.PI) - Mathf.PI; result.Translation = pick.t;
             result.Inliers = pick.inliers; result.Rms = pick.rms; result.Ambiguity = runnerUp > 0 ? pick.score / runnerUp : 10;
-            result.Ceiling = pick.ceiling; result.CeilingPoints = result.CeilingIgnored ? 0 : pick.ceilingPoints;
+            result.Ceiling = pick.ceiling; result.CeilingPoints = result.CeilingIgnored ? 0 : pick.ceilingPoints; result.FloorPoints = pick.floorPoints;
             result.KeptCurrent = kept && pick.score < bestScore - 1e-4f;
             result.Constraint = Constraint(index, sample, pick.yaw, pick.t, sceneFloor);
             return result;

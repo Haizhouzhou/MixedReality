@@ -186,7 +186,8 @@ namespace TwinInspector
                 bool tapping=handNear[side] && handDistance[side]<NearLeave;
                 // Shown whenever the hand is tracked and not tapping, also before it pinches: during Annotate and Select object
                 // the ray used to appear only while a hand owned the pointer, so it seemed to come and go (field test).
-                if(!ray || !Available(ray) || tapping) { if(handLines[side]) handLines[side].enabled=false; continue; }
+                // In Tap mode a ray cannot press a panel, so it is not drawn through one; it shows again past the panel's edge.
+                if(!ray || !Available(ray) || tapping || !PinchOnPanels && PanelHit(ray,out _)) { if(handLines[side]) handLines[side].enabled=false; continue; }
                 var line=handLines[side];
                 if(!line)
                 {

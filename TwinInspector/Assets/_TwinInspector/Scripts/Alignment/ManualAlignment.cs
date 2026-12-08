@@ -43,7 +43,13 @@ namespace TwinInspector
                 if (score < error && plane.center.y < camera.transform.position.y - .6f) { best = plane; error = score; }
             }
             if (!best) return false;
-            persistence.Detach(); var p = root.transform.position; p.y = FloorSnapHeight(best.center.y, root.Origin.z, Datum()); root.transform.position = p; return true;
+            persistence.Detach(); var p = root.transform.position;
+            // The twin floor under the viewer goes onto the tracked floor, so the snap also works where a room's floor lies off
+            // the space's datum (a corridor above a hall). The datum rule remains for when no twin floor lies below.
+            float below = TwinRoot.FloorBelow(camera.transform.position);
+            p.y = float.IsNaN(below) ? FloorSnapHeight(best.center.y, root.Origin.z, Datum()) : p.y + best.center.y - below;
+            DevLog.Write($"Floor snap: plane y={best.center.y:F3} twin floor below={(float.IsNaN(below) ? "none (datum)" : below.ToString("F3"))} moved {p.y - root.transform.position.y:+0.000;-0.000} m");
+            root.transform.position = p; return true;
         }
         /// <summary>Root height that puts the twin datum (main floor, twin Z) on a tracked floor plane: a twin point at Z sits at
         /// root height + (Z − origin Z), so the datum lands on the plane when root height = plane − datum + origin Z.</summary>

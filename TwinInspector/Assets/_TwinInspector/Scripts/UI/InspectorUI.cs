@@ -80,11 +80,7 @@ namespace TwinInspector
             if(page=="list"||page=="picker"||page=="display")diffRefreshPending=true;
         }
         void MarkerChanged() { if (page == "marker") Render(); }
-        void AutoAlignChanged()
-        {
-            if (app.AutoAlign.TakeAutoConfirmed()) { if (page == "auto") Show("setup"); Notify(L.Get("toast.autoAligned")); return; }
-            if (page == "auto") Render();
-        }
+        void AutoAlignChanged() { if (page == "auto") Render(); }
         void PickChanged(){if(page=="picker")Render();}
         void SelectorChanged(){if(page=="select")Render();}
         public void Notify(string message) { if (panel) panel.Notify(message); }
@@ -96,12 +92,18 @@ namespace TwinInspector
             if (!app.Ready && !(app.ChoosingSpace && (target == "space" || target == "language")) && !(app.AskingScan && target == "scanConfirm"))
                 target = app.ChoosingSpace ? "space" : app.AskingScan ? "scanConfirm" : "setup";
             if (page == "marker" && target != "marker" && app.Markers) app.Markers.Cancel();
-            if (page == "auto" && target != "auto" && app.AutoAlign) app.AutoAlign.Cancel();
+            if (page == "auto" && target != "auto" && app.AutoAlign)
+            {
+                // Leaving during review (Cancel, or any other page) puts the twin back unsaved; say so.
+                bool discarded = app.AutoAlign.State == AutoAlignState.Review;
+                app.AutoAlign.Cancel();
+                if (discarded) Notify(L.Get("toast.autoAlignDiscarded"));
+            }
             if(page=="picker"&&target!="picker"&&app.Picker)app.Picker.Cancel();
             if(page=="select"&&target!="select"&&app.Selector)app.Selector.Cancel();
             if(page=="dock"&&target!="dock")PlayerPrefs.Save();
             page = target;
-            if(app.Roam) app.Roam.Move(Vector2.zero);
+            if(app.Roam) { app.Roam.Move(Vector2.zero); app.Roam.DragEnabled = target == "roam"; }
             if(app.Ready && (target=="align" || target=="nudge" || target=="height" || target=="marker" || target=="auto" || target=="forget") && app.Style.Mode!=ViewMode.Overlay) app.Style.SetMode(ViewMode.Overlay);
             if(app.Placer) app.Placer.Active=false;
             if(spatialStrip) spatialStrip.Select((target=="mode"||target=="display"||target=="roam")?0:target=="align"||target=="nudge"||target=="height"||target=="marker"||target=="auto"||target=="forget"||target=="scanConfirm"?1:target=="annotate"||target=="picker"||target=="select"||target=="clearConfirm"||target=="compare"?2:target=="list"?3:SetupPages.Contains(target)?ToolStrip.SetupIndex:-1);
@@ -179,7 +181,7 @@ namespace TwinInspector
         }
         void SetupPage()
         {
-            panel.Header(L.Get("page.setup.label"),L.Get("page.setup.heading"),L.Get("meta.version"));
+            panel.Header(L.Get("page.setup.label"),L.Get("page.setup.heading"),"v"+Application.version);
             panel.Text(app.DisplayStatus+(app.Ready ? "\n"+L.Get(app.Anchors.Status) : ""),24,104,432,56);
             if (!app.Ready)
             { if (!app.Starting) panel.Button(L.Get("button.retrySetup"),24,184,432,() => Run(app.InitializeAsync)); return; }
@@ -363,11 +365,9 @@ namespace TwinInspector
         {
             panel.Header(L.Get("page.annotate.label"),L.Get("page.annotate.heading"));
             // One entry: a pinch selects the object there, or marks the point when there is none (Mark a surface, Nov 30).
-            // Only in Reality (scene mesh) or Twin (model) alone: in Overlay both show and it is unclear which one a pinch selects.
-            // There the button says so and opens the view modes instead.
-            if(app.Style.Mode==ViewMode.Overlay)
-                panel.Button(L.Get("button.selectNeedsMode"),24,104,432,()=>{Show("mode");Notify(L.Get("toast.selectNeedsMode"));});
-            else panel.Button(L.Get("button.selectObject"),24,104,432,()=>{Show("select");app.Selector.Begin();},true);
+            // Reality mode selects in the scanned room; Twin and Overlay select on the twin, which Overlay keeps in view
+            // together with the room.
+            panel.Button(L.Get("button.selectObject"),24,104,432,()=>{Show("select");app.Selector.Begin();},true);
             panel.Button(L.Get(app.Compare.Enabled?"button.autoCompareOn":"button.autoCompareOff"),24,168,432,()=>Show("compare"),app.Compare.Enabled);
             panel.Text(L.Get("text.compareHint"),24,224,432,20,DesignTokens.Label);
             panel.Button(L.Get("button.list"),24,248,144,()=>Show("list"));

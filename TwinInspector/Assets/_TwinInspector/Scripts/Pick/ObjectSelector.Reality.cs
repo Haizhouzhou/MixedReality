@@ -40,8 +40,8 @@ namespace TwinInspector
         const int SceneMask=1<<9;
 
         bool RealityAvailable=>app.Style.Mode==ViewMode.Passthrough&&app.SceneSource!=null;
-        /// <summary>Select draws its own ray and dot (Reality mode on the scene mesh, Twin mode on the twin), so SwissReticle stays off.</summary>
-        public bool DrawsPointer=>app&&app.Style&&(RealityAvailable||app.Style.Mode==ViewMode.Twin);
+        /// <summary>Select draws its own ray and dot (Reality mode on the scene mesh, Twin and Overlay on the twin), so SwissReticle stays off.</summary>
+        public bool DrawsPointer=>app&&app.Style&&(RealityAvailable||app.Style.Mode!=ViewMode.Passthrough);
 
         /// <summary>The line CenterHint shows in the middle of the view (a string key), or null. Waiting: the room or the spot
         /// under the ray is still being scanned (no scene mesh there yet; Dec 2: "nothing to select here" read as final).
@@ -76,7 +76,7 @@ namespace TwinInspector
         {
             // Also while a pinch is being processed: the ray and dot keep following the hand (a pinch then does nothing), so the
             // seconds SAM takes no longer look like a frozen pointer (Dec 3).
-            bool reality=RealityAvailable, twin=!reality&&app.Style.Mode==ViewMode.Twin;
+            bool reality=RealityAvailable, twin=!reality&&app.Style.Mode!=ViewMode.Passthrough;
             bool selecting=reality?Current==State.Waiting||Current==State.Processing&&RealityMode:twin&&(Current==State.Waiting||Current==State.Processing&&!RealityMode);
             bool active=selecting&&app.Input.Valid&&!app.Input.OverUI;
             PointerValid=false;

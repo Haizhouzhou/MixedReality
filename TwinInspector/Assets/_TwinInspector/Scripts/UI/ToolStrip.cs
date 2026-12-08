@@ -17,7 +17,7 @@ namespace TwinInspector
         // Follow state (see DockPlacement): bodyYaw is the direction the dock rests beside, shownYaw the world yaw of the dock
         // around the viewer, anchor the head position it is placed from. At rest (!moving) none of them changes.
         bool moving, turning, wasHeld, heldFromPanel, lastOverUI, headKnown;
-        float shownYaw, shownYawSpeed, headYawSpeed, lastHeadYaw, headSpeed, centredSince=-1, engagedAt=-100;
+        float shownYaw, shownYawSpeed, headYawSpeed, lastHeadYaw, headSpeed;
         Vector3 anchor, anchorVelocity, lastHead;
         public Pose WorldPose { get; private set; }
         public bool PalmAnchored => false;
@@ -90,7 +90,7 @@ namespace TwinInspector
         void Snap()
         {
             var head=app.Viewer.transform.position;
-            anchor=head; anchorVelocity=Vector3.zero; shownYaw=bodyYaw+RestYaw(); shownYawSpeed=0; moving=turning=false; centredSince=-1;
+            anchor=head; anchorVelocity=Vector3.zero; shownYaw=bodyYaw+RestYaw(); shownYawSpeed=0; moving=turning=false;
             WorldPose=Place(anchor,shownYaw); transform.SetPositionAndRotation(WorldPose.position,WorldPose.rotation); PositionPanel();
         }
         /// <summary>Places the dock beside where the viewer now faces.</summary>
@@ -118,7 +118,7 @@ namespace TwinInspector
         public void Reveal()
         {
             if(!Shown && app) Recenter(true);
-            Shown=true; idleSince=Time.unscaledTime; engagedAt=Time.unscaledTime;
+            Shown=true; idleSince=Time.unscaledTime;
         }
         bool PalmUp(bool left)
         {
@@ -154,7 +154,7 @@ namespace TwinInspector
         /// <summary>Side-panel follow; the rules are on DockPlacement. At rest the pose is not recomputed at all.</summary>
         void Follow(Transform camera,out bool interacting)
         {
-            float now=Time.unscaledTime, dt=Mathf.Max(Time.unscaledDeltaTime,1e-4f);
+            float dt=Mathf.Max(Time.unscaledDeltaTime,1e-4f);
             // Hold still under an active pointer so buttons do not slide away. A pinch that began on the twin (dragging,
             // selecting) does not count: holding the dock then left it behind.
             bool held=app.Input.Held;
@@ -165,19 +165,15 @@ namespace TwinInspector
             float k=1-Mathf.Exp(-dt/.15f);
             headYawSpeed=Mathf.Lerp(headYawSpeed,Mathf.Abs(Mathf.DeltaAngle(lastHeadYaw,headYaw))/dt,k); lastHeadYaw=headYaw;
             headSpeed=Mathf.Lerp(headSpeed,headKnown?new Vector2(head.x-lastHead.x,head.z-lastHead.z).magnitude/dt:0,k); lastHead=head; headKnown=true;
-            if(interacting) { engagedAt=now; moving=turning=false; centredSince=-1; anchorVelocity=Vector3.zero; shownYawSpeed=0; return; }
+            if(interacting) { moving=turning=false; anchorVelocity=Vector3.zero; shownYawSpeed=0; return; }
 
             float half=HalfAngle(), rest=RestYaw();
             float dockAngle=Mathf.DeltaAngle(headYaw,bodyYaw+rest);
-            bool engaged=now-engagedAt<DockPlacement.EngagedSeconds;
-            if(DockPlacement.CoversCentre(dockAngle,half) && !engaged)
-            { if(centredSince<0) centredSince=now; else if(now-centredSince>=DockPlacement.CenterGrace) moving=turning=true; }
-            else centredSince=-1;
             if(DockPlacement.OutOfPlace(dockAngle,rest,half)) moving=turning=true;
             if(!moving && DockPlacement.Stepped(anchor,head)) moving=true;
             if(!moving) return; // at rest: fixed in the room
 
-            if(turning) { bodyYaw=headYaw; centredSince=-1; if(headYawSpeed<DockPlacement.SettleTurnSpeed) turning=false; }
+            if(turning) { bodyYaw=headYaw; if(headYawSpeed<DockPlacement.SettleTurnSpeed) turning=false; }
             if(Vector3.Distance(anchor,head)>DockPlacement.JumpDistance) { anchor=head; anchorVelocity=Vector3.zero; } // roaming, teleport
             else anchor=Vector3.SmoothDamp(anchor,head,ref anchorVelocity,DockPlacement.FollowSeconds,Mathf.Infinity,dt);
             // Swing around the viewer along the circle, so a large turn never cuts through the space in front of them.
