@@ -36,4 +36,3 @@ MonoBehaviour:
   diffMainThreadBudgetMs: 2
   objectPickEnabled: 1
   objectPickFramesBudgetMs: 4
-  editorModelsPath: tools/sam/models

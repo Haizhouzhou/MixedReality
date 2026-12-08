@@ -45,7 +45,6 @@ namespace TwinInspector
         // Experimental until cold-start dispatch satisfies the frame budget on the target device.
         [SerializeField] bool objectPickEnabled = false;
         [SerializeField] float objectPickFramesBudgetMs = 4;
-        [SerializeField] string editorModelsPath = "tools/sam/models";
         public bool DiffEnabled => diffEnabled;
         public bool AutoAlignAtStart => autoAlignAtStart;
         public float DiffDistanceMax => Mathf.Max(.001f, diffDistanceMax);
@@ -82,7 +81,6 @@ namespace TwinInspector
         public int CompareTwinLod => Mathf.Clamp(compareTwinLod, 0, 2);
         public bool ObjectPickEnabled => objectPickEnabled;
         public float ObjectPickFramesBudgetMs => objectPickFramesBudgetMs;
-        public string EditorModelsPath => editorModelsPath;
         public string EditorDataPath => editorDataPath;
         public string DefaultSpace => defaultSpace;
         public float[] LodDistances => lodDistances;

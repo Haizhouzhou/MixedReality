@@ -2,7 +2,7 @@
 
 This guide covers the Unity project, controls, Android deployment and external scan data. For an illustrated overview, see the [repository README](../README.md).
 
-TwinInspector v1.7 uses Unity **6000.3.26f1**, XRI **3.6.1**, OpenXR, URP, glTFast and Unity Inference Engine/Sentis **2.6.1**. The Android application version is **1.7.0**, code **11**, with package ID `com.mrtwin.inspector`; v1.6.0 versions the November 2026 changes (recenter handling, auto align while walking, ceiling matching, Roam steps, Diagnostics → Performance, lazy menu and minimize, pinch/tap input, review fixes). The tracked APK `Builds/TwinInspector-0.1.0.apk` is still the verified **v1.3** build; rebuild for the current features. It includes a 32-tile hall demo and can update an existing installation with `adb install -r`, preserving saved data. The existing filename is retained by the delivery scripts. External scans, caches, checkpoints and ONNX intermediates are excluded from Git. Serialized SAM models are tracked separately under `tools/sam/models` and excluded from the APK.
+TwinInspector v1.7 uses Unity **6000.3.26f1**, XRI **3.6.1**, OpenXR, URP, glTFast and Unity Inference Engine/Sentis **2.6.1**. The Android application version is **1.7.0**, code **11**, with package ID `com.mrtwin.inspector`; v1.6.0 versions the November 2026 changes (recenter handling, auto align while walking, ceiling matching, Roam steps, Diagnostics → Performance, lazy menu and minimize, pinch/tap input, review fixes). The tracked APK `Builds/TwinInspector-0.1.0.apk` is still the verified **v1.3** build; rebuild for the current features. It includes a 32-tile hall demo and can update an existing installation with `adb install -r`, preserving saved data. The existing filename is retained by the delivery scripts. External scans, caches, checkpoints and ONNX intermediates are excluded from Git. Serialized SAM models are tracked under `Assets/StreamingAssets/sam` and packaged in the APK since v1.13.1; the tracked v1.3 APK predates that.
 
 ![Numbered inspection panel and tool strip in the HGE hall](docs/screenshots/v12-mode.png)
 
@@ -107,11 +107,10 @@ python -I tools/push_space.py HG_MainHall
 
 ```powershell
 .\tools\push_twin.ps1 -Space HG_MainHall
-.\tools\push_twin.ps1 -Models
 # -Serial selects a device when more than one is connected.
 ```
 
-Only runtime GLBs, marker configuration and the manifest are transferred. Tiles go into a manifest-hash revision directory; the manifest is activated last, so interrupted transfers cannot replace files referenced by the previous manifest. Device destination: `/sdcard/Android/data/com.mrtwin.inspector/files/twin/<space id>/`; SAM models go to `files/models/`. Previous tile revisions are retained. Restart the app after replacing a dataset. A missing external dataset uses a packaged selection of complete nearby Region A LOD2 tiles, capped below 15 MB. External data retains the entire region.
+Only runtime GLBs, marker configuration and the manifest are transferred. Tiles go into a manifest-hash revision directory; the manifest is activated last, so interrupted transfers cannot replace files referenced by the previous manifest. Device destination: `/sdcard/Android/data/com.mrtwin.inspector/files/twin/<space id>/`. SAM models come with the APK; the app copies them to `files/models/` itself. Previous tile revisions are retained. Restart the app after replacing a dataset. A missing external dataset uses a packaged selection of complete nearby Region A LOD2 tiles, capped below 15 MB. External data retains the entire region.
 
 Grant the camera, scene-understanding and hand-tracking permissions. For marker alignment, print `tools/markers/marker_00.png` on A4 at 100%, check the black square is 150 mm, and place it at a surveyed pose. Follow the [marker measurement instructions](../tools/markers/README.md). Shipped coordinates are examples with `measured:false`; automatic headset alignment rejects them. A marker must remain tracked for one second before confirmation.
 

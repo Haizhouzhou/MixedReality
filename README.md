@@ -2,7 +2,7 @@
 
 TwinInspector is a Unity application for inspecting a scanned building on Samsung Galaxy XR. It lays the building's 2022 digital twin over camera passthrough and aligns it to the room by hand, with surveyed markers or automatically from the headset's scene mesh. It finds where the room has changed since the scan, and stores inspection notes in the building's original coordinates. The same project runs in the Unity Editor with mouse and keyboard, and can replay a recorded headset walk.
 
-**Version 1.13.0** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
+**Version 1.13.1** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
 
 [Setup and development guide](TwinInspector/README.md) · [Development notes](TwinInspector/docs/DEVLOG.md) · [Space data releases](https://github.com/Haizhouzhou/MixedReality/releases)
 
@@ -93,21 +93,22 @@ The packaged hall demo loads when no external data is present. To replay a recor
 The app runs standalone on the headset. A computer is needed only to install it, transfer space data and fetch recordings or exports. Build the APK in Unity (File → Build Profiles → Android → Build), connect the headset with USB debugging enabled, and run:
 
 ```bash
-adb install -r TwinInspector-1.13.0.apk
+adb install -r TwinInspector-1.13.1.apk
 ```
 
 ```bash
 adb shell am start -n com.mrtwin.inspector/com.unity3d.player.UnityPlayerGameActivity
 ```
 
-Grant the camera, scene-understanding and hand-tracking permissions. The APK includes reduced-detail HG Main Hall and CAB Main Hall. Full-detail spaces are in the [`data-2026-12-02` release](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-12-02); see [Download space data](TwinInspector/README.md#download-space-data-from-github-releases).
+Grant the camera, scene-understanding and hand-tracking permissions. The APK includes reduced-detail HG Main Hall and CAB Main Hall and the MobileSAM models for Select object, which the app installs into its storage on first start. Full-detail spaces are in the [`data-2026-12-02` release](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-12-02); see [Download space data](TwinInspector/README.md#download-space-data-from-github-releases).
 
-The version is **1.13.0**, Android version code **21**. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
+The version is **1.13.1**, Android version code **22**. The APK is about 130 MB, over GitHub's 100 MB file limit, so share it as a release asset or file rather than committing it. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
 
 ## Release history
 
 | Version | Changes |
 | --- | --- |
+| 1.13.1 | MobileSAM models packaged in the APK and installed on first start; `push_twin.ps1 -Models` removed |
 | 1.13.0 | Fixes from the 8 Dec headset test: Both input and a closer menu by default; the menu no longer moves while read; no hand ray through panels in Tap mode; Select object in Overlay, and on unlabelled spots MobileSAM runs in the same pinch; auto align always stops for review; scan no longer lowered 15 cm; Floor snap uses the twin floor under you; two-hand drag only on Roam; HG E3 datum −0.42 m; version shown from the build; version, drag and floor-point log lines |
 | 1.12.3 | Hand ray thick black over everything; scan shown and matched 15 cm lower; floor probe log for fingertip, scan, twin and system floor |
 | 1.12.2 | A wall is a vertical surface that rises from the floor to 2 m or more, counted whole; desks and cabinets are not walls |
@@ -154,4 +155,4 @@ The CAB entrance hall (`CAB_MainHall`) is derived from the **LaMAR CAB** dataset
 
 The interface uses **Inter 4.1** by Rasmus Andersson and a subset of **Noto Sans SC**, both under the SIL Open Font License. Unity, Google XR and other dependency notices remain with their packages.
 
-The live object selector uses [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) (Apache-2.0); model provenance and hashes are in [the model contract](tools/sam/models/MODELS.md).
+The live object selector uses [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) (Apache-2.0); model provenance and hashes are in [the model contract](tools/sam/MODELS.md).

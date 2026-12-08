@@ -1,4 +1,4 @@
-"""Check APK integrity, ARM64-only libraries and the exact bundled LOD2 spaces."""
+"""Check APK integrity, ARM64-only libraries, the exact bundled LOD2 spaces and the packaged SAM models."""
 import argparse
 import hashlib
 import json
@@ -8,13 +8,22 @@ import zipfile
 
 def verify(apk):
     apk = Path(apk)
-    assert apk.stat().st_size < 95_000_000, "APK must remain below 95 MB"
-    source = Path(__file__).resolve().parents[1] / "TwinInspector/Assets/StreamingAssets/twins"
+    # The SAM models (about 48 MB) are packaged since v1.13.1, so the APK no longer fits GitHub's 100 MB file limit and is
+    # shared as a release asset or file, not committed. The limit still catches an accidentally bloated build.
+    assert apk.stat().st_size < 150_000_000, "APK must remain below 150 MB"
+    assets = Path(__file__).resolve().parents[1] / "TwinInspector/Assets/StreamingAssets"
+    source = assets / "twins"
     spaces = json.loads((source / "spaces.json").read_text())["spaces"]
     with zipfile.ZipFile(apk) as package:
         assert package.testzip() is None, "APK ZIP integrity failure"
         names = set(package.namelist())
-        assert not any(name.lower().endswith((".sentis", ".onnx", ".pt")) for name in names), "External models must not be bundled"
+        assert not any(name.lower().endswith((".onnx", ".pt")) for name in names), "Model checkpoints and ONNX exports must not be bundled"
+        assert "assets/sam/models.json" in names, "SAM models are not packaged (TwinInspector/Assets/StreamingAssets/sam)"
+        models = json.loads((assets / "sam" / "models.json").read_text())
+        assert package.read("assets/sam/models.json") == (assets / "sam" / "models.json").read_bytes(), "Packaged SAM manifest differs from source"
+        for kind in ("encoder", "decoder"):
+            assert hashlib.sha256(package.read("assets/sam/" + models[kind])).hexdigest() == models[kind + "_sha256"], models[kind]
+        assert {name for name in names if name.lower().endswith(".sentis")} == {"assets/sam/" + models[kind] for kind in ("encoder", "decoder")}, "Only the two SAM models belong in the APK"
         assert json.loads(package.read("assets/twins/spaces.json"))["spaces"] == spaces, "Packaged space index differs from source"
         expected, demo_bytes = set(), {}
         for space in spaces:
@@ -43,7 +52,7 @@ def verify(apk):
     result = {"status": "PASS", "apk": apk.name, "bytes": apk.stat().st_size,
               "sha256": digest.hexdigest(), "abis": sorted(abis), "demo_tiles": len(expected),
               "space_uncompressed_bytes": demo_bytes, "demo_lods": [2],
-              "checks": ["ZIP CRC", "ARM64 IL2CPP", "exact source space GLB hashes", "no full-detail GLBs", "each space <=15 MB", "APK <95 MB", "no model files bundled"]}
+              "checks": ["ZIP CRC", "ARM64 IL2CPP", "exact source space GLB hashes", "no full-detail GLBs", "each space <=15 MB", "APK <150 MB", "SAM models packaged with matching hashes", "no checkpoints or ONNX"]}
     print(json.dumps(result, indent=2))
 
 

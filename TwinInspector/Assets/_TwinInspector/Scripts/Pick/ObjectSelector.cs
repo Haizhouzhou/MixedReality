@@ -40,7 +40,7 @@ namespace TwinInspector
         {
             app=application;
             if(!app.Config.ObjectPickEnabled)return;
-            try{models=await SamModels.VerifyAsync(TwinPaths.ModelsRoot(app.Config));if(this)SamAvailable=true;}
+            try{models=await SamModels.LoadAsync();if(this)SamAvailable=true;}
             catch(Exception error){DevLog.Write("Select object without SAM: "+error.Message);}
         }
 
@@ -51,7 +51,7 @@ namespace TwinInspector
         /// <summary>Loads the SAM workers a frame after Select opens, so their one-time stall comes before pointing, not on the first pinch.</summary>
         async System.Threading.Tasks.Task WarmUp()
         {
-            try{await Awaitable.NextFrameAsync(destroyCancellationToken);runner??=new SamRunner(models,TwinPaths.ModelsRoot(app.Config));runner.Load();}
+            try{await Awaitable.NextFrameAsync(destroyCancellationToken);runner??=new SamRunner(models,TwinPaths.ModelsRoot);runner.Load();}
             catch(OperationCanceledException){}
             catch(Exception error){DevLog.Write("SAM warm-up: "+error.Message);}
         }
@@ -105,7 +105,7 @@ namespace TwinInspector
                 if(SamAvailable)
                 {
                     var pixels=await capture.ReadAsync(token,()=>app.Style.SetCaptureVisible(true),()=>app.Style.SetCaptureVisible(false));var sam=Stopwatch.StartNew();
-                    runner??=new SamRunner(models,TwinPaths.ModelsRoot(app.Config));
+                    runner??=new SamRunner(models,TwinPaths.ModelsRoot);
                     mask=await runner.RunAsync(pixels,prompt,app.Config.ObjectPickFramesBudgetMs,token);
                     samMs=sam.Elapsed.TotalMilliseconds;
                     window=ObjectSelection.Grow(MaskBounds(mask),.08f,1024);

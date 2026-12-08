@@ -10,7 +10,7 @@ System.Func<System.Threading.Tasks.Task> run=async()=>
   var operation=app.Picker.PickAsync(item,hit);app.UI.Show("list");bool result=await operation;
   if(result||item.region!=null||app.Picker.Busy||app.Picker.LastResult!="cancelled")throw new System.Exception("Page-close cancellation failed");
   log.AppendLine("PASS: leaving picker cancels in-flight inference, releases busy state and preserves point annotation");
-  var root=TwinInspector.TwinPaths.ModelsRoot(app.Config);await TwinInspector.SamModels.VerifyAsync(root);log.AppendLine("PASS: both external model hashes verified at runtime");
+  await TwinInspector.SamModels.VerifyAsync(TwinInspector.TwinPaths.ModelsRoot);log.AppendLine("PASS: both model hashes verified at runtime");
   System.IO.File.WriteAllText("docs/evidence/pick-cancel-v13.txt",log.ToString());
  }
  catch(System.Exception error){System.IO.File.WriteAllText("docs/evidence/pick-cancel-v13.txt",log+"FAIL: "+error);UnityEngine.Debug.LogException(error);}

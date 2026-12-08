@@ -27,7 +27,7 @@ namespace TwinInspector
         public async void Initialize(AppBootstrap application)
         {
             app=application;if(!app.Config.ObjectPickEnabled)return;
-            try{models=await SamModels.VerifyAsync(TwinPaths.ModelsRoot(app.Config));if(this){Available=true;Changed?.Invoke();}}
+            try{models=await SamModels.LoadAsync();if(this){Available=true;Changed?.Invoke();}}
             catch(Exception error){DevLog.Write("SAM unavailable: "+error.Message);}
         }
         public void Arm()
@@ -57,7 +57,7 @@ namespace TwinInspector
             long before=Profiler.GetTotalAllocatedMemoryLong();peakMemory=before;var clock=Stopwatch.StartNew();Changed?.Invoke();app.UI.Notify(L.Get("toast.processingObject"));
             try
             {
-                runner??=new SamRunner(models,TwinPaths.ModelsRoot(app.Config));
+                runner??=new SamRunner(models,TwinPaths.ModelsRoot);
                 using(var capture=new TwinCapture(app.Viewer,prompt.point))
                 {
                     var pixels=await capture.ReadAsync(token);

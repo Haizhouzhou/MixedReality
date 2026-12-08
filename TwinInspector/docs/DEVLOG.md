@@ -602,3 +602,15 @@ The 8 Dec test in HG E3 (log `files/logs/2026-06-12.log`; the headset clock was 
 **Not in code.** Back up `files/` from the headset before installing. Patch the headset's HG E3 manifest in place (pull, set `datum_z`, push as `.pending`, `mv`), the same in `work/twin/HG_E3_Hall/manifest.json` and in `twin-HG_E3_Hall.zip` of the data release. The SAM models were already on the test headset (`sam=True` in the log). The shoulder ray (1.12.0) has not been tried on the headset yet; test it before changing it.
 
 **Tests.** `DockTests`: `BothIsTheDefaultInput` replaces `FingertipTapIsTheDefaultInput`; the rest-angle test asserts `|rest| >= half` instead of `CoversCentre`. `tools/check_text_fit.py` checks the new toast and drops the removed ones. Not yet run in Unity or on the headset at the time of writing.
+
+## v1.13.1 — SAM models in the APK — 2026-12-08
+
+Select object needed a separate `push_twin.ps1 -Models` after every fresh install; without it Reality select silently fell back to the 1 m box with Area + / − (the 8 Dec evening screenshots). The models are now packaged:
+
+**Where they live.** `models.json` and the two `.sentis` files moved from `tools/sam/models/` to `TwinInspector/Assets/StreamingAssets/sam/` (git mv, same blobs); `MODELS.md` moved to `tools/sam/`. `TwinPaths.BundledModelsRoot` names the folder; `TwinPaths.ModelsRoot` is now a property: the packaged folder in the Editor, `files/models` on the headset. `Settings.editorModelsPath` is removed (field, property and asset line).
+
+**Install on first start.** The model loader needs a file path, and packaged files sit inside the APK, so `SamModels.LoadAsync` copies the two models (`TwinPaths.CopyToFileAsync`, through a `.pending` file) and then `models.json` into `files/models` when the copy there is missing, has a different manifest, or fails its hash check; the hashes are checked at every start as before. It runs once per session and is shared by Select object and the older Pick object. Log: `SAM models installed from the APK (<revision>) in <n> ms`. A failure still leaves Select object on its point and box fallback.
+
+**Removed and changed tools.** `push_twin.ps1 -Models` is removed. `verify_apk.py` now requires both models in `assets/sam/` with the manifest's hashes and only those two `.sentis` files, still forbids ONNX and checkpoints, and allows up to 150 MB: the models add about 40 MB compressed, so the APK (about 130 MB) no longer fits GitHub's 100 MB file limit and is shared as a file or release asset. `SamModelSerializer` writes to `StreamingAssets/sam` directly (without the `.bak` that `JsonStore` keeps, which would be packaged). `tools/unity/finish_sam_import_v13.cs` and `pick_cancel_v13.cs` follow the new path. `tools/sam/README.md` and `MODELS.md` no longer call the feature disabled by default.
+
+**Tests.** `verify_apk.py` passes on a test package built from `StreamingAssets` and fails with a clear message without the models. Unity compile, EditMode tests and the device install are not yet run at the time of writing.

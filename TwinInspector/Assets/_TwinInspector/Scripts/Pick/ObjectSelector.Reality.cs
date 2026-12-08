@@ -382,7 +382,7 @@ namespace TwinInspector
         {
             var empty=(new HashSet<Vector3Int>(),floorY,walls??new List<Plane>(),0);
             var pixels=view.Pixels;var from=view.Eye;
-            runner??=new SamRunner(models,TwinPaths.ModelsRoot(app.Config));
+            runner??=new SamRunner(models,TwinPaths.ModelsRoot);
             runner.PreferSmallest=known==null; // a box prompt already outlines the whole object
             float[] mask;
             if(known==null){if(!view.Project(target,out var prompt,out _))return empty;mask=await runner.RunAsync(pixels,prompt,app.Config.ObjectPickFramesBudgetMs,token);}
