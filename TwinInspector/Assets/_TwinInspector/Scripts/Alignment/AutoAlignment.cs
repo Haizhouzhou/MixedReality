@@ -31,6 +31,10 @@ namespace TwinInspector
             /// <summary>Horizontal surface area per 5 cm band of absolute height, independent of the floor reference.</summary>
             public readonly Dictionary<int, float> Levels = new Dictionary<int, float>(); }
         const float LevelBin = .05f;
+        /// <summary>The headset's scene mesh lies above the real floor: field logs put the scanned floor 0.14–0.16 m above the
+        /// system floor, and the green scan floated above the ground when standing. The scan is shown, measured and matched this
+        /// much lower. Hard-coded for the Galaxy XR; adjust here if a new runtime fixes the mesh.</summary>
+        public const float ScanMeshDrop = .15f;
         bool floorFromScan;
         readonly Dictionary<string, ChunkCoverage> coverage = new Dictionary<string, ChunkCoverage>();
         readonly Dictionary<string, GameObject> scanVisuals = new Dictionary<string, GameObject>();
@@ -266,7 +270,7 @@ namespace TwinInspector
             var h = new Vector3(head.x, 0, head.z);
             var sceneSamples = new AutoAligner.Accumulator();
             bool Near(Vector3 p, float radius) { float x = p.x, z = p.z; return x * x + z * z < radius * radius; }
-            var toViewer = Matrix4x4.Translate(-h);
+            var toViewer = Matrix4x4.Translate(-h + Vector3.down * ScanMeshDrop); // see ScanMeshDrop
             foreach (var chunk in chunks)
                 AutoAligner.SampleSurface(sceneSamples, chunk.Vertices, chunk.Normals, chunk.Triangles, toViewer, SceneSpacing, p => Near(p, ScanRadius));
             var scene = sceneSamples.ToCloud();
@@ -380,13 +384,13 @@ namespace TwinInspector
                         {
                             var cross = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]);
                             float area = cross.magnitude * .5f; if (area <= 0) continue;
-                            float up = Mathf.Abs(cross.y) / (2 * area), height = (v[t[i]].y + v[t[i + 1]].y + v[t[i + 2]].y) / 3 - floorReference;
+                            float up = Mathf.Abs(cross.y) / (2 * area), height = (v[t[i]].y + v[t[i + 1]].y + v[t[i + 2]].y) / 3 - ScanMeshDrop - floorReference;
                             if (AutoAligner.WallColumns.Vertical(cross / (2 * area)))
                             {
                                 // Which columns are walls is decided over all chunks below: a wall's top and bottom can lie in
                                 // different chunks.
-                                float low = Mathf.Min(v[t[i]].y, Mathf.Min(v[t[i + 1]].y, v[t[i + 2]].y)) - floorReference;
-                                float high = Mathf.Max(v[t[i]].y, Mathf.Max(v[t[i + 1]].y, v[t[i + 2]].y)) - floorReference;
+                                float low = Mathf.Min(v[t[i]].y, Mathf.Min(v[t[i + 1]].y, v[t[i + 2]].y)) - ScanMeshDrop - floorReference;
+                                float high = Mathf.Max(v[t[i]].y, Mathf.Max(v[t[i + 1]].y, v[t[i + 2]].y)) - ScanMeshDrop - floorReference;
                                 uint bits = 0; for (int b = AutoAligner.WallColumns.HeightBin(low); b <= AutoAligner.WallColumns.HeightBin(high); b++) bits |= 1u << b;
                                 var centre = (v[t[i]] + v[t[i + 1]] + v[t[i + 2]]) / 3; var (x, z) = AutoAligner.WallColumns.CellOf(centre);
                                 long key = AutoAligner.WallColumns.Key(x, z, AutoAligner.WallColumns.Direction(cross));
@@ -497,6 +501,7 @@ namespace TwinInspector
                 scanVisuals[chunk.Id] = visual;
             }
             visual.GetComponent<MeshFilter>().sharedMesh = chunk.Filter.sharedMesh;
+            visual.transform.localPosition = chunk.Filter.transform.InverseTransformVector(Vector3.down * ScanMeshDrop); // see ScanMeshDrop
         }
 
         void HideScan()

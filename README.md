@@ -2,7 +2,7 @@
 
 TwinInspector is a Unity application for inspecting a scanned building on Samsung Galaxy XR. It lays the building's 2022 digital twin over camera passthrough and aligns it to the room by hand, with surveyed markers or automatically from the headset's scene mesh. It finds where the room has changed since the scan, and stores inspection notes in the building's original coordinates. The same project runs in the Unity Editor with mouse and keyboard, and can replay a recorded headset walk.
 
-**Version 1.12.2** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
+**Version 1.12.3** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
 
 [Setup and development guide](TwinInspector/README.md) · [Development notes](TwinInspector/docs/DEVLOG.md) · [Space data releases](https://github.com/Haizhouzhou/MixedReality/releases)
 
@@ -93,7 +93,7 @@ The packaged hall demo loads when no external data is present. To replay a recor
 The app runs standalone on the headset. A computer is needed only to install it, transfer space data and fetch recordings or exports. Build the APK in Unity (File → Build Profiles → Android → Build), connect the headset with USB debugging enabled, and run:
 
 ```bash
-adb install -r TwinInspector-1.12.2.apk
+adb install -r TwinInspector-1.12.3.apk
 ```
 
 ```bash
@@ -102,12 +102,13 @@ adb shell am start -n com.mrtwin.inspector/com.unity3d.player.UnityPlayerGameAct
 
 Grant the camera, scene-understanding and hand-tracking permissions. The APK includes reduced-detail HG Main Hall and CAB Main Hall. Full-detail spaces are in the [`data-2026-12-02` release](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-12-02); see [Download space data](TwinInspector/README.md#download-space-data-from-github-releases).
 
-The version is **1.12.2**, Android version code **19**. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
+The version is **1.12.3**, Android version code **20**. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
 
 ## Release history
 
 | Version | Changes |
 | --- | --- |
+| 1.12.3 | Hand ray thick black over everything; scan shown and matched 15 cm lower; floor probe log for fingertip, scan, twin and system floor |
 | 1.12.2 | A wall is a vertical surface that rises from the floor to 2 m or more, counted whole; desks and cabinets are not walls |
 | 1.12.1 | Hand ray always shown, wider and in the accent red; a tap keeps its fingertip across panel edges |
 | 1.12.0 | Space directory always uses the hand ray and pinch; hand ray from the shoulder through the knuckles; auto align ignores walls below 2 m (replaced in 1.12.2); floor grid lies on the twin floor under the viewer |

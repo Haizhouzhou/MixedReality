@@ -191,17 +191,17 @@ namespace TwinInspector
                 if(!line)
                 {
                     line=handLines[side]=new GameObject(side==0?"Left hand line":"Right hand line").AddComponent<LineRenderer>();
-                    // 2 mm black ink vanished against the dark room and the black buttons (field test): a wider line in the
-                    // accent red, fading towards the hand, drawn over panels and the twin.
-                    line.useWorldSpace=true; line.positionCount=2; line.startWidth=.0045f; line.endWidth=.003f; line.numCapVertices=4;
+                    // A thick black line (2 mm was lost in the room), drawn with OverlayLine over panels, the twin and the scan so
+                    // nothing hides it.
+                    line.useWorldSpace=true; line.positionCount=2; line.startWidth=.006f; line.endWidth=.004f; line.numCapVertices=4;
                     line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off; line.receiveShadows=false;
                     line.sortingOrder=HandsOnTop.HandSorting-1;
                 }
                 // A line made before the design resources loaded (a hand found during start-up) had no material and drew in
                 // Unity's magenta "missing material" colour; assign it whenever it is still missing.
                 if(!line.sharedMaterial) line.sharedMaterial=HandLineMaterial();
-                var accent=AppBootstrap.Instance && AppBootstrap.Instance.Tokens ? AppBootstrap.Instance.Tokens.Accent : new Color(.89f,.02f,.07f);
-                line.startColor=new Color(accent.r,accent.g,accent.b,.45f); line.endColor=new Color(accent.r,accent.g,accent.b,1);
+                var ink=AppBootstrap.Instance && AppBootstrap.Instance.Tokens ? AppBootstrap.Instance.Tokens.Ink : new Color(.07f,.07f,.07f);
+                line.startColor=line.endColor=new Color(ink.r,ink.g,ink.b,1);
                 var start=ray.rayOriginTransform.position;
                 var end=ray==owner && OverUI && HasPointer ? PointerPosition : aiming ? panelPoint : SceneEnd(ray.rayOriginTransform);
                 line.enabled=true; line.SetPosition(0,start); line.SetPosition(1,end);
@@ -212,6 +212,29 @@ namespace TwinInspector
         {
             var aim=new Ray(origin.position,origin.forward);
             return Physics.Raycast(aim,out var hit,20,SurfaceMask,QueryTriggerInteraction.Ignore) ? hit.point : aim.GetPoint(1.5f);
+        }
+        float nextFloorProbe;
+        /// <summary>Diagnostics for the scan floor looking off the real floor: when a fingertip touches the floor (1 m or more below
+        /// the head), logs once a second its height against the scanned mesh, the twin and the system floor right under it.</summary>
+        void ProbeFloor()
+        {
+            if(Time.unscaledTime<nextFloorProbe || !origin) return;
+            SubsystemManager.GetSubsystems(hands);
+            foreach(var system in hands)
+                for(int side=0;side<2;side++)
+                {
+                    var hand=side==0?system.leftHand:system.rightHand;
+                    if(!system.running || !hand.isTracked || !hand.GetJoint(XRHandJointID.IndexTip).TryGetPose(out var local)) continue;
+                    var tip=origin.CameraFloorOffsetObject.transform.TransformPoint(local.position);
+                    if(tip.y>viewer.transform.position.y-1) continue;
+                    nextFloorProbe=Time.unscaledTime+1;
+                    var down=new Ray(tip+Vector3.up*.6f,Vector3.down);
+                    string scan=Physics.Raycast(down,out var s,1.5f,1<<9,QueryTriggerInteraction.Ignore)?$"{s.point.y:F3} (tip-scan {(tip.y-s.point.y)*100:F1} cm)":"none";
+                    string twin=Physics.Raycast(down,out var t,1.5f,BuildingMask,QueryTriggerInteraction.Ignore)?$"{t.point.y:F3} (tip-twin {(tip.y-t.point.y)*100:F1} cm)":"none";
+                    float systemFloor=TrackingSpace.FloorHeight(origin);
+                    DevLog.Write($"Floor probe {(side==0?"left":"right")}: fingertip y={tip.y:F3} scan={scan} twin={twin} systemFloor={systemFloor:F3} (tip-system {(tip.y-systemFloor)*100:F1} cm) head y={viewer.transform.position.y:F3}");
+                    return;
+                }
         }
         static Material handLineMaterial;
         static Material HandLineMaterial()
@@ -405,6 +428,7 @@ namespace TwinInspector
             if(!origin || !viewer) return;
             UpdateDesktopMode(); if(Time.unscaledTime>=discoverAt) Discover();
             RefreshPressMode(); // the space directory opening or closing takes effect on the next input frame
+            ProbeFloor();
             if(Desktop || !focused) { owner=null; foreach(var ray in rays) if(ray) ray.enableUIInteraction=false; return; }
             var left=ActiveRay(true); var right=ActiveRay(false);
             int current=owner ? (IsLeft(owner)?0:1) : -1;
