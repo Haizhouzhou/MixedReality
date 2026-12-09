@@ -9,6 +9,10 @@ namespace TwinInspector
     public sealed class ToolStrip : MonoBehaviour
     {
         AppBootstrap app; SwissButton[] cells; SwissButton gear, pin, minimize; PanelBase strip, dockedPanel;
+        GearGlyph gearGlyph; TMP_Text versionText; HoldButton gearHold;
+        /// <summary>Demo day: the rater UI (four steps, no gear page, pin or minimize; always shown).</summary>
+        bool Demo => app && app.UI && app.UI.DemoActive;
+        bool PalmSummon => InteractionPreferences.PalmSummon && !Demo;
         /// <summary>Select() index of the Setup cell, left of the four numbered tools.</summary>
         public const int SetupIndex=4;
         const float SideWidth=64.75f, Step=139.75f;
@@ -25,14 +29,17 @@ namespace TwinInspector
         public void Initialize(AppBootstrap application,PanelBase panel)
         {
             app=application; strip=panel; panel.StripLayout(3*SideWidth-3+4*Step+1); cells=new SwissButton[4];
-            gear=SideCell(panel,"Setup",0,()=>app.UI.Show("setup")).GetComponent<SwissButton>();
-            var glyph=PanelBase.Rectangle("Gear",gear.transform,(SideWidth-28)/2,18,28,28).gameObject.AddComponent<GearGlyph>();
-            glyph.Ink=gear.GetComponentInChildren<TMP_Text>(); glyph.raycastTarget=false;
-            string[] labels={"MODE","ALIGN","ANNOTATE","LIST"};
-            System.Action[] actions={()=>app.UI.Show("mode"),()=>app.UI.Show("align"),()=>app.UI.Show("annotate"),()=>app.UI.Show("list")};
+            // A press opens Setup (Classic UI); held 2 s it opens the operator page, in either UI.
+            gear=SideCell(panel,"Setup",0,()=>{ if(!gearHold.FiredThisPress) app.UI.GearPressed(); }).GetComponent<SwissButton>();
+            gearHold=gear.gameObject.AddComponent<HoldButton>(); gearHold.Seconds=2; gearHold.Held=()=>app.UI.Show("operator");
+            gearGlyph=PanelBase.Rectangle("Gear",gear.transform,(SideWidth-28)/2,18,28,28).gameObject.AddComponent<GearGlyph>();
+            gearGlyph.Ink=gear.GetComponentInChildren<TMP_Text>(); gearGlyph.raycastTarget=false;
+            // Rater UI: the cell shows only the version, small; nothing on it invites a tap.
+            versionText=panel.Text("v"+Application.version,4,24,SideWidth-8,16,DesignTokens.Caption,false,gear.transform); versionText.alignment=TextAlignmentOptions.Center; versionText.gameObject.SetActive(false);
             for(int i=0;i<4;i++)
             {
-                var button=panel.Button(L.Get(labels[i]),SideWidth-1+i*Step,0,140.75f,actions[i]); cells[i]=button.GetComponent<SwissButton>();
+                int cell=i;
+                var button=panel.Button("",SideWidth-1+i*Step,0,140.75f,()=>app.UI.StripPressed(cell)); cells[i]=button.GetComponent<SwissButton>();
                 ((RectTransform)button.transform).sizeDelta=new Vector2(140.75f,64);
                 ((RectTransform)button.transform.Find("Fill")).sizeDelta=new Vector2(138.75f,62);
                 var text=button.GetComponentInChildren<TMP_Text>(); text.rectTransform.anchoredPosition=new Vector2(12,-28); text.rectTransform.sizeDelta=new Vector2(116.75f,26);
@@ -48,7 +55,7 @@ namespace TwinInspector
             minimize=minimizeButton.GetComponent<SwissButton>();
             var minimizeGlyph=PanelBase.Rectangle("Minimize glyph",minimize.transform,(SideWidth-28)/2,18,28,28).gameObject.AddComponent<MinimizeGlyph>();
             minimizeGlyph.Ink=minimize.GetComponentInChildren<TMP_Text>(); minimizeGlyph.raycastTarget=false;
-            RefreshPin(); Recenter(true);
+            RefreshLabels(); RefreshPin(); Recenter(true);
         }
         Button SideCell(PanelBase panel,string name,float x,System.Action action)
         {
@@ -57,15 +64,31 @@ namespace TwinInspector
             ((RectTransform)button.transform.Find("Fill")).sizeDelta=new Vector2(SideWidth-2,62);
             return button;
         }
-        public void RefreshLabels() { string[] labels={"MODE","ALIGN","ANNOTATE","LIST"}; for(int i=0;i<cells.Length;i++) cells[i].GetComponentInChildren<TMP_Text>().text=L.Get(labels[i]); }
+        public void RefreshLabels()
+        {
+            if(cells==null) return;
+            string[] labels=Demo?new[]{L.Get("demo.strip.overlay"),L.Format("demo.strip.twin0",app.UI.TwinYear),L.Get("demo.strip.changes"),L.Get("demo.strip.findings")}
+                :new[]{L.Get("MODE"),L.Get("ALIGN"),L.Get("ANNOTATE"),L.Get("LIST")};
+            for(int i=0;i<cells.Length;i++) cells[i].GetComponentInChildren<TMP_Text>().text=labels[i];
+        }
+        /// <summary>Switches the strip between the rater UI and the Classic UI.</summary>
+        public void ApplyMode()
+        {
+            bool demo=Demo;
+            if(gearGlyph) gearGlyph.gameObject.SetActive(!demo);
+            if(versionText) versionText.gameObject.SetActive(demo);
+            if(pin) pin.gameObject.SetActive(!demo);
+            if(minimize) minimize.gameObject.SetActive(!demo);
+            RefreshLabels(); RefreshPin(); Reveal();
+        }
         /// <summary>Pin shows the effective state; it is unavailable while the palm gesture is off, because then nothing could reopen the dock.</summary>
         public void RefreshPin()
         {
             if(!pin) return;
-            pin.SetSelected(InteractionPreferences.DockPinned); pin.GetComponent<Button>().interactable=InteractionPreferences.PalmSummon;
+            pin.SetSelected(InteractionPreferences.DockPinned); pin.GetComponent<Button>().interactable=PalmSummon;
             // Without the palm gesture nothing could bring a minimized dock back.
-            if(minimize) minimize.GetComponent<Button>().interactable=InteractionPreferences.PalmSummon;
-            if(InteractionPreferences.DockPinned) Reveal();
+            if(minimize) minimize.GetComponent<Button>().interactable=PalmSummon;
+            if(InteractionPreferences.DockPinned || Demo) Reveal();
         }
         public void Select(int index) { if(cells!=null) for(int i=0;i<cells.Length;i++) cells[i].SetSelected(i==index); if(gear) gear.SetSelected(index==SetupIndex); }
         public void Dock(PanelBase panel) { dockedPanel=panel; PositionPanel(); }
@@ -110,7 +133,7 @@ namespace TwinInspector
         /// <summary>Hide the dock now, even when pinned, until a raised palm (or Summon) brings it back.</summary>
         public void Minimize()
         {
-            if(!InteractionPreferences.PalmSummon) return;
+            if(!PalmSummon) return;
             Shown=false; palmArmed=false; // the hand that pressed may already be palm-up; wait until it is lowered once
             DevLog.Write("Menu minimized; raise a palm to bring it back");
         }
@@ -132,7 +155,8 @@ namespace TwinInspector
             if(!app || !app.Input) return;
             var camera=app.Viewer.transform;
             if(!initialized) Recenter(true);
-            bool palmLeft=InteractionPreferences.PalmSummon && PalmUp(true), palmRight=InteractionPreferences.PalmSummon && PalmUp(false);
+            // Not in the rater UI: first-time wearers turn their palms up without meaning to call anything.
+            bool palmLeft=PalmSummon && PalmUp(true), palmRight=PalmSummon && PalmUp(false);
             bool palmUp=palmLeft||palmRight;
             if(!palmUp) { palmSince=-1; palmArmed=true; palmBlockedLogged=false; }
             else if(palmArmed)
@@ -184,7 +208,7 @@ namespace TwinInspector
         }
         void UpdateVisibility(Transform camera,bool palmUp,bool interacting)
         {
-            bool pinned=InteractionPreferences.DockPinned;
+            bool pinned=InteractionPreferences.DockPinned || Demo; // the rater UI never hides
             var center=dockedPanel && dockedPanel.gameObject.activeSelf?(WorldPose.position+dockedPanel.transform.position)/2:WorldPose.position;
             bool looking=DockPlacement.Looking(camera.position,camera.forward,center);
             // Space choice and loading always stay visible; so does a dock in use.

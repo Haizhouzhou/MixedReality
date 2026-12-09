@@ -69,7 +69,9 @@ namespace TwinInspector
         public const byte Up = 1 << 4, Down = 1 << 5;
         static readonly Vector3Int[] Axes = { new Vector3Int(1,0,0), new Vector3Int(-1,0,0), new Vector3Int(0,1,0), new Vector3Int(0,-1,0), new Vector3Int(0,0,1), new Vector3Int(0,0,-1) };
 
-        public readonly Parameters P;
+        /// <summary>The rules. Ranges and ratios may be retuned between observations (<see cref="ScanCompare.ApplyProfile"/>);
+        /// the cell and block sizes, height band and datum must stay as constructed, because the twin's cells were sampled with them.</summary>
+        public Parameters P;
         readonly Dictionary<Vector3Int,byte> twin = new Dictionary<Vector3Int,byte>();
         readonly Dictionary<Vector2Int,List<Vector3Int>> twinByBlock = new Dictionary<Vector2Int,List<Vector3Int>>();
         readonly HashSet<Vector3Int> inView = new HashSet<Vector3Int>();

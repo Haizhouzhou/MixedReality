@@ -32,6 +32,28 @@ namespace TwinInspector
             root.transform.position += new Vector3(x, HeightUnlocked ? height : 0, z);
             root.transform.RotateAround(root.transform.position, Vector3.up, yaw);
         }
+        /// <summary>Fine adjustment as seen by the viewer: right and forward along their view (flattened), yaw around the viewer,
+        /// not around the twin's origin, which lies 15 m or more away in a large space, so a 0.5° step there swung the twin
+        /// 13 cm at the viewer. What lies under the viewer stays put when turning.</summary>
+        public void NudgeAroundViewer(Transform viewer, float rightM, float forwardM, float heightM, float yawDeg)
+        {
+            persistence.Detach();
+            var (position, rotation) = AroundViewer(root.transform.position, root.transform.rotation, viewer.position, viewer.forward, rightM, forwardM, HeightUnlocked ? heightM : 0, yawDeg);
+            root.transform.SetPositionAndRotation(position, rotation);
+        }
+
+        /// <summary>The twin pose after <see cref="NudgeAroundViewer"/> (pure, for tests).</summary>
+        public static (Vector3 position, Quaternion rotation) AroundViewer(Vector3 position, Quaternion rotation, Vector3 viewer, Vector3 viewerForward, float rightM, float forwardM, float heightM, float yawDeg)
+        {
+            var forward = Vector3.ProjectOnPlane(viewerForward, Vector3.up);
+            forward = forward.sqrMagnitude < 1e-6f ? Vector3.forward : forward.normalized;
+            var right = new Vector3(forward.z, 0, -forward.x);
+            position += right * rightM + forward * forwardM + Vector3.up * heightM;
+            var turn = Quaternion.AngleAxis(yawDeg, Vector3.up);
+            var pivot = new Vector3(viewer.x, position.y, viewer.z);
+            return (pivot + turn * (position - pivot), turn * rotation);
+        }
+
         public bool SnapFloor(Camera camera)
         {
             if (planes == null || planes.subsystem == null) return false;

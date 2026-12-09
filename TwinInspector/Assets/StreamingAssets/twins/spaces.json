@@ -2,6 +2,22 @@
   "schema": "twin-spaces/1",
   "spaces": [
     {
+      "id": "HG_E3_Hall",
+      "name": "Foyer Nord E3",
+      "building": "HGE",
+      "scan": "navvis_2022-02-06_12.55.11",
+      "packaged": true,
+      "full_packaged": true
+    },
+    {
+      "id": "HG_E7_Hall",
+      "name": "Foyer Süd E7",
+      "building": "HGE",
+      "scan": "navvis_2022-02-06_12.55.11",
+      "packaged": true,
+      "full_packaged": true
+    },
+    {
       "id": "HG_MainHall",
       "name": "HG Main Hall",
       "building": "HGE",
@@ -16,20 +32,6 @@
       "packaged": true
     },
     {
-      "id": "HG_E3_Hall",
-      "name": "HG E3 Hall",
-      "building": "HGE",
-      "scan": "navvis_2022-02-06_12.55.11",
-      "packaged": false
-    },
-    {
-      "id": "HG_E7_Hall",
-      "name": "HG E7 Hall",
-      "building": "HGE",
-      "scan": "navvis_2022-02-06_12.55.11",
-      "packaged": false
-    },
-    {
       "id": "CAB_G",
       "name": "CAB G Floor",
       "building": "CAB",
@@ -41,6 +43,13 @@
       "name": "CAB G Floor HD",
       "building": "CAB",
       "scan": "navvis_2022-06-25_11.14.36",
+      "packaged": false
+    },
+    {
+      "id": "HG_EO_Nord_2026",
+      "name": "Foyer 2026",
+      "building": "HGE",
+      "scan": "navvis_2026-12-02",
       "packaged": false
     }
   ]

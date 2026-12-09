@@ -68,14 +68,14 @@ python -I tools/push_space.py CAB_G_HD
 
 To add another space, choose its id, run the pipeline with `--out work/twin/<id>`, add an entry to `twins/spaces.json`, and either package it (`package_demo.py` into `twins/<id>`, `"packaged": true`; create its `.meta` files by opening the project in Unity before committing) or transfer it with `push_space.py <id>`.
 
-At start-up the app lists `twins/spaces.json` and asks which space to open; Skip opens `Settings.defaultSpace` (`HG_MainHall`). Later, the gear cell → Space switches after a confirmation: the per-space services are destroyed and rebuilt for the new space. Data on the headset (`files/twin/<id>`) replaces the packaged copy when it holds a `manifest.json`; in the Editor, `Settings.editorDataPath` (default `work/twin`, relative to the repository) is checked first, so full pipeline outputs load on the workstation. Spaces with neither packaged nor transferred data appear greyed out. HG_E3_Hall and HG_E7_Hall are not packaged (their LOD2 adds about 20 MB, which would push the APK past 95 MB):
+At start-up the app lists `twins/spaces.json` and asks which space to open; Skip opens `Settings.defaultSpace` (`HG_MainHall`). Later, the gear cell → Space switches after a confirmation: the per-space services are destroyed and rebuilt for the new space. Data on the headset (`files/twin/<id>`) replaces the packaged copy when it holds a `manifest.json`; in the Editor, `Settings.editorDataPath` (default `work/twin`, relative to the repository) is checked first, so full pipeline outputs load on the workstation. Spaces with neither packaged nor transferred data appear greyed out. Since 1.14.0 HG_E3_Hall (Foyer Nord, the demo-day space) and HG_E7_Hall (Foyer Süd) are packaged with every level of detail (`"full_packaged": true`, about 74 MB together; `tools/verify_apk.py` checks them). A copy on the headset still replaces the packaged one, so delete `files/twin/HG_E3_Hall` and `files/twin/HG_E7_Hall` on the headset to use the packaged copies, or push newer data with:
 
 ```bash
 python -I tools/push_space.py HG_E3_Hall
 python -I tools/push_space.py HG_E7_Hall
 ```
 
-Both were cut from the 2022-02-06 HG scan with `--region 16,69,-33,4,-1,8 --region-name "E3 Hall" --datum-z -0.42` and `--region 16,69,16,52,-1,8 --region-name "E7 Hall"` (`--origin auto`, `--out work/twin/HG_E3_Hall` / `HG_E7_Hall`). The E3 hall floor lies 0.42 m below the corridor (twin Z 0); E3 was first cut without `--datum-z` and its manifest corrected to −0.42 in 1.13.0. E7 still has the default 0: check its floor before relying on the datum there. Annotations, alignment and dismissed candidates are stored per space id, so spaces never share them, even when cut from the same scan: each space is aligned on its own. A space without `markers.json` loads normally with Use marker disabled. The manifest's `datum_z` sets the datum grid, contours and the diff floor; manifests without it use 0.
+Both were cut from the 2022-02-06 HG scan with `--region 16,69,-33,4,-1,8 --region-name "E3 Hall" --datum-z -0.42` and `--region 16,69,16,52,-1,8 --region-name "E7 Hall"` (`--origin auto`, `--out work/twin/HG_E3_Hall` / `HG_E7_Hall`). The E3 hall floor lies 0.42 m below the corridor (twin Z 0); E3 was first cut without `--datum-z` and its manifest corrected to −0.42 in 1.13.0. E7's datum −0.38 m was measured from its own twin floor in 1.14.0 (the packaged manifest; the release zip still has 0): check it on site before relying on it. Annotations, alignment and dismissed candidates are stored per space id, so spaces never share them, even when cut from the same scan: each space is aligned on its own. A space without `markers.json` loads normally with Use marker disabled. The manifest's `datum_z` sets the datum grid, contours and the diff floor; manifests without it use 0.
 
 Chinese text uses subsets of Noto Sans SC in `Resources/Fonts`, added at runtime as fallbacks of the Inter fonts. After changing any `Strings/*.json`, regenerate the subsets from the full fonts ([notofonts/noto-cjk](https://github.com/notofonts/noto-cjk), `Sans/SubsetOTF/SC`):
 
@@ -130,7 +130,7 @@ Full-detail space data is not stored in Git. Release [`data-2026-12-02`](https:/
 
 The object labels let Select object in the twin pick a CAB_G_HD object in about 0.1 s without running SAM on the headset; they come from `tools/segment_twin_sam.py` (masks, merge, ship) and travel with the tiles, so `push_space.py CAB_G_HD` installs them.
 
-HG E3 Hall and HG E7 Hall stay greyed out in the app until their data is transferred; the other two also work from their built-in LOD2 copies. To install the data, connect and authorize the headset, install and launch the app once, then from the repository root:
+Since 1.14.0 HG E3 Hall and HG E7 Hall are built in at full detail; CAB G Floor and CAB G Floor HD stay greyed out until their data is transferred, and the two Main Halls also work from their built-in LOD2 copies. To install the data, connect and authorize the headset, install and launch the app once, then from the repository root:
 
 ```bash
 mkdir -p work/release && cd work/release

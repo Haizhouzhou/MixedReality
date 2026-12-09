@@ -43,7 +43,7 @@ def main():
     parser.add_argument("--margin", type=float, default=.95, help="fraction of each box the text may use")
     args = parser.parse_args()
     strings = {c: json.loads((APP / f"Resources/Strings/{c}.json").read_text(encoding="utf-8-sig")) for c in LANGUAGES}
-    spaces = [s["name"] for s in json.loads((ROOT / "TwinInspector/Assets/StreamingAssets/twins/spaces.json").read_text())["spaces"]]
+    spaces = [s["name"] for s in json.loads((ROOT / "TwinInspector/Assets/StreamingAssets/twins/spaces.json").read_text(encoding="utf-8"))["spaces"]]
     problems, checked = [], 0
 
     def check(name, text, box, size, weight="regular", shrink_to=None):
@@ -123,6 +123,42 @@ def main():
         check(f"{c} meta.0D2Of1D2Ready", t["meta.0D2Of1D2Ready"].replace("{0:D2}", "04").replace("{1:D2}", "04"), 156, 10)
         for key in ("page.space.heading", "button.menuPosition"):
             check(f"{c} {key} heading", t[key], 432, 24, "semibold")
+        # Demo day (InspectorUI.Demo.cs): rater and operator pages. {0} is the scan year.
+        year = lambda key: t[key].replace("{0}", "2022")
+        for key in ("demo.start.heading", "demo.findings.heading", "operator.heading", "operator.setup.heading", "operator.idle.heading",
+                    "operator.alignment", "operator.floorMarks"):
+            check(f"{c} {key} heading", t[key], 432, 24, "semibold")
+        for key in ("demo.overlay.heading0", "demo.twin.heading0", "demo.changes.heading0"):
+            check(f"{c} {key} heading", year(key), 432, 24, "semibold")
+        for key in ("operator.nextRater", "operator.idle", "operator.setup", "button.close"):
+            check(f"{c} {key} (108 px)", t[key], 84, 21, shrink_to=16)
+        for key in ("operator.alignment", "operator.floorMarks", "operator.space", "operator.peopleIgnored", "operator.peopleCounted",
+                    "operator.missingShown", "operator.missingHidden", "operator.classicUi", "operator.raterUi", "operator.landmarks.record",
+                    "operator.landmarks.restore", "button.performance", "button.language"):
+            check(f"{c} {key} (144 px)", t[key], 120, 21, shrink_to=16)
+        check(f"{c} operator.walls0 (208 px)", t["operator.walls0"].replace("{0:0.0}", "2.4"), 184, 21, shrink_to=16)
+        align = t["text.notAligned"] + " · " + t["operator.wallsAbove0"].replace("{0:0.0}", "2.4") + " · " + t["text.datum0F2M"].replace("{0:F2}", "-0.42")
+        check(f"{c} operator align readout", align, 432, 12)
+        for key in ("demo.changes.save", "demo.undo", "demo.button.findings", "demo.findings.more", "demo.style.lines", "demo.style.colour",
+                    "button.stepCoarse", "button.stepFine", "button.cancel", "button.delete"):
+            check(f"{c} {key} (208 px)", t[key], 184, 21, shrink_to=16)
+        check(f"{c} demo.start.button", t["demo.start.button"], 408, 28)
+        check(f"{c} demo.start.notAligned", t["demo.start.notAligned"], 432, 12)
+        # Bodies: lines of 432 px with slack for word wrap.
+        check(f"{c} demo.start.body0 (four lines)", year("demo.start.body0"), 4 * 432 * .85, 18)
+        for key in ("demo.overlay.body0", "demo.twin.body0"):
+            check(f"{c} {key} (six lines)", year(key), 6 * 432 * .85, 18)
+        selected = t["demo.changes.selected01"].replace("{0}", "0.6 × 0.4 × 0.8 m").replace("{1:0.0}", "12.5")
+        check(f"{c} demo.changes.selected01 (four lines)", selected, 4 * 432 * .85, 18)
+        for key in ("demo.changes.saved0", "demo.changes.hint", "demo.findings.empty", "operator.idle.body"):
+            check(f"{c} {key} (four lines)", t[key].replace("{0:D2}", "12"), 4 * 432 * .85, 18)
+        for key in ("demo.changes.progress0", "demo.changes.suspect", "demo.changes.preparing"):
+            check(f"{c} {key} (two lines)", t[key].replace("{0:0}", "100"), 2 * 432 * .85, 16)
+        check(f"{c} operator.landmarks.body (six lines)", t["operator.landmarks.body"], 6 * 432 * .85, 15)
+        for key in ("saved", "none", "pinchA", "pinchB", "tooClose", "recorded", "mismatch", "restored"):
+            check(f"{c} operator.landmarks.{key}", t["operator.landmarks." + key], 432, 16)
+        for key in ("demo.toast.saved0", "demo.toast.undone", "operator.nextRater.done0"):
+            check(f"{c} {key} toast", t[key].replace("{0:D2}", "12").replace("{0}", "12"), 432, 21, shrink_to=16)
     print(f"checked {checked} strings at {args.margin:.0%} of their boxes")
     if problems:
         raise SystemExit("\n".join(problems))

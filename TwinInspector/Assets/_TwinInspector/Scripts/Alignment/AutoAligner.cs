@@ -58,8 +58,11 @@ namespace TwinInspector
 
         /// <remarks>A vertical surface is a wall only where it rises from the floor (bottom within <see cref="WallBottomMax"/>) to at
         /// least <see cref="WallTopMin"/> above it; then all of it counts, low part included. Desks, cabinets, chairs and boxes do
-        /// not reach 2 m and are left out (field test, HG E3).</remarks>
+        /// not reach 2 m and are left out (field test, HG E3). Where taller things stand (demo day: poster panels about 2 m high),
+        /// the operator raises it in 0.2 m steps (<see cref="WallTopChoices"/>); one step is one height bin of
+        /// <see cref="WallColumns"/>, so 2.35 m would act as 2.2 m.</remarks>
         public const float Voxel = .05f, GridCell = .2f, WallTopMin = 2f, WallBottomMax = .5f, MinConstraint = .12f;
+        public static readonly float[] WallTopChoices = { 2f, 2.2f, 2.4f, 2.6f };
         /// <remarks>Ceilings: horizontal surfaces at least 2.2 m above the floor (above heads and most furniture). Sections and
         /// floors of a building differ in ceiling height, so the ceiling tells apart places whose walls look alike.</remarks>
         public const float CeilingAbove = 2.2f, CeilingTolerance = .15f;
@@ -211,14 +214,15 @@ namespace TwinInspector
                     if (masks.TryGetValue(Key(x + dx, z + dz, (direction + dd + Directions) % Directions), out uint b)) m |= b;
                 return m;
             }
-            public bool Tall(int x, int z, int direction) => TallMask(Merged(x, z, direction));
-            public bool Tall(Vector3 p, Vector3 n) { if (!Vertical(n)) return false; var (x, z) = CellOf(p); return Tall(x, z, Direction(n)); }
-            public static bool TallMask(uint m)
+            public bool Tall(int x, int z, int direction, float wallTopMin = WallTopMin) => TallMask(Merged(x, z, direction), wallTopMin);
+            public bool Tall(Vector3 p, Vector3 n, float wallTopMin = WallTopMin) { if (!Vertical(n)) return false; var (x, z) = CellOf(p); return Tall(x, z, Direction(n), wallTopMin); }
+            public static bool TallMask(uint m) => TallMask(m, WallTopMin);
+            public static bool TallMask(uint m, float wallTopMin)
             {
                 if (m == 0) return false;
                 int low = 0; while ((m & (1u << low)) == 0) low++;
                 int high = 31; while ((m & (1u << high)) == 0) high--;
-                int bottom = HeightBin(WallBottomMax), top = HeightBin(WallTopMin + .01f); // the bin that starts at 2 m: the surface must reach it
+                int bottom = HeightBin(WallBottomMax), top = HeightBin(wallTopMin + .01f); // the bin that starts at wallTopMin: the surface must reach it
                 if (low > bottom || high < top) return false;
                 int seen = 0; for (int b = low; b <= top; b++) if ((m & (1u << b)) != 0) seen++;
                 return seen >= .6f * (top - low + 1);
@@ -226,8 +230,8 @@ namespace TwinInspector
             public IEnumerable<KeyValuePair<long, uint>> Entries => masks;
         }
 
-        /// <summary>Marks the points of walls that rise from <paramref name="floor"/> to at least <see cref="WallTopMin"/>.</summary>
-        public static void MarkWalls(Cloud cloud, float floor)
+        /// <summary>Marks the points of walls that rise from <paramref name="floor"/> to at least <paramref name="wallTopMin"/>.</summary>
+        public static void MarkWalls(Cloud cloud, float floor, float wallTopMin = WallTopMin)
         {
             var columns = new WallColumns();
             for (int i = 0; i < cloud.Count; i++) columns.Add(cloud.Points[i], cloud.Normals[i], floor);
@@ -236,7 +240,7 @@ namespace TwinInspector
             {
                 var n = cloud.Normals[i]; if (!WallColumns.Vertical(n)) continue;
                 var (x, z) = WallColumns.CellOf(cloud.Points[i]); int d = WallColumns.Direction(n); long key = WallColumns.Key(x, z, d);
-                if (!known.TryGetValue(key, out bool tall)) known[key] = tall = columns.Tall(x, z, d);
+                if (!known.TryGetValue(key, out bool tall)) known[key] = tall = columns.Tall(x, z, d, wallTopMin);
                 walls[i] = tall;
             }
             cloud.Walls = walls;
@@ -258,7 +262,8 @@ namespace TwinInspector
 
         /// <param name="floorHint">Tracked floor height in world, or NaN.</param>
         /// <remarks>The current alignment is identity here: it is always refined as a candidate and preferred when nearly as good.</remarks>
-        public static Result Solve(Cloud twin, Cloud scene, float twinFloor, float headY, float floorHint = float.NaN)
+        /// <param name="wallTopMin">How high a vertical surface must reach above the floor to count as a wall (<see cref="WallTopChoices"/>).</param>
+        public static Result Solve(Cloud twin, Cloud scene, float twinFloor, float headY, float floorHint = float.NaN, float wallTopMin = WallTopMin)
         {
             var result = new Result { Reason = "" };
             if (twin.Count < 100 || scene.Count < 100) { result.Reason = "too few points"; return result; }
@@ -269,7 +274,7 @@ namespace TwinInspector
             bool floorKnown = !float.IsNaN(sceneFloor);
             if (!floorKnown) sceneFloor = headY - 1.6f;
             result.SceneFloor = sceneFloor;
-            MarkWalls(twin, twinFloor); MarkWalls(scene, sceneFloor);
+            MarkWalls(twin, twinFloor, wallTopMin); MarkWalls(scene, sceneFloor, wallTopMin);
             float dy = twinFloor - sceneFloor;
 
             var (twinHeading, twinStrength, twinWalls) = WallDirection(twin, twinFloor);

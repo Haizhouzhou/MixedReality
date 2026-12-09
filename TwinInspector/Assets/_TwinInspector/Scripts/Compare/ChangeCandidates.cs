@@ -29,6 +29,10 @@ namespace TwinInspector
         /// <summary>The alignment is being changed: markers would be in the wrong place.</summary>
         public bool Paused => app && app.Compare && app.Compare.PausedReason == "text.comparePausedAlign";
         public int DismissedCount => dismissed?.items.Count ?? 0;
+        /// <summary>Demo day: only New changes, and New hints that still differ seen from close by (strong). A poster panel
+        /// standing in front of the old wall also hides it, which would show a confusing Missing box behind it.</summary>
+        public bool NewOnly { get => newOnly; set { if (newOnly == value) return; newOnly = value; Rebuild(); } }
+        bool newOnly;
         public event Action Changed;
 
         public void Initialize(AppBootstrap application)
@@ -68,6 +72,7 @@ namespace TwinInspector
             {
                 foreach (var change in app.Compare.Detector.Changes)
                 {
+                    if (newOnly && change.Kind != CandidateKind.New) continue;
                     if (Suppressed(change)) continue;
                     var c = Make(change); visible.Add(c); changes[c.id] = change;
                     if (visible.Count >= 100) break;
@@ -77,6 +82,7 @@ namespace TwinInspector
                 foreach (var hint in hints)
                 {
                     if (visible.Count >= 100) break;
+                    if (newOnly && (hint.Kind != CandidateKind.New || !hint.Strong)) continue;
                     var change = AsChange(hint); if (Suppressed(change)) continue;
                     var c = Make(change); c.hint = true; c.strong = hint.Strong; visible.Add(c); changes[c.id] = change; HintCount++;
                 }

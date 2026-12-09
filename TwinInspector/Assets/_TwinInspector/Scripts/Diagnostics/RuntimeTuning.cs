@@ -10,13 +10,14 @@ namespace TwinInspector
     /// shipped behaviour except for the refresh rate, which is fixed instead of switching with tile loading.</summary>
     public static class RuntimeTuning
     {
-        /// <summary>Resident triangle budget; 0 means the Settings asset value (1.2 M). The default is 800 k: HG Region A
-        /// at 1.15-1.2 M ran at 29-41 FPS with 45 ms GPU frames, HG E7 at 865 k at 62-72 FPS and CAB at 589 k at 70-72 FPS
-        /// (Galaxy XR, Nov 21).</summary>
-        public static readonly int[] Budgets = { 800000, 0, 500000 };
+        /// <summary>Resident triangle budget; 0 means the Settings asset value (1.2 M). The default is 500 k since v1.14.0 (demo
+        /// day needs 72 FPS): HG Region A at 1.15-1.2 M ran at 29-41 FPS with 45 ms GPU frames, HG E7 at 865 k at 62-72 FPS and
+        /// CAB at 589 k at 70-72 FPS (Galaxy XR, Nov 21); HG E3 at about 800 k ran at 12-45 FPS, median 37 (Dec 8).</summary>
+        public static readonly int[] Budgets = { 500000, 800000, 0 };
         /// <summary>Factor on the Settings LOD distances (LOD0, LOD1, culling).</summary>
         public static readonly float[] DistanceScales = { 1f, .6f, .35f };
-        public static readonly int[] MsaaSamples = { 4, 2, 1 };
+        /// <summary>2x by default since v1.14.0: with 4x the GPU missed the 13.9 ms frame (72 Hz) in HG E3 (Dec 8).</summary>
+        public static readonly int[] MsaaSamples = { 2, 4, 1 };
         public static readonly float[] RefreshRates = { 72, 90 };
         public const string Budget = "budget", Distance = "distance", Msaa = "msaa", Refresh = "refresh";
         public static event Action Changed;

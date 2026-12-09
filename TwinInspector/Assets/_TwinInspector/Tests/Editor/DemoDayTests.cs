@@ -1,0 +1,145 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace TwinInspector.Tests
+{
+    /// <summary>v1.14.0 demo day: the pure parts of the stand (wall height, fine steps around the operator, floor marks, the
+    /// fade to reality, the person filter and the 3D pick of a change).</summary>
+    public sealed class DemoDayTests
+    {
+        static uint Span(float low, float high)
+        {
+            uint m = 0; for (int b = AutoAligner.WallColumns.HeightBin(low); b <= AutoAligner.WallColumns.HeightBin(high); b++) m |= 1u << b; return m;
+        }
+
+        [Test] public void PosterPanelsAreNotWallsAboveTheDemoWallHeight()
+        {
+            var panel = Span(0, 2.15f); var wall = Span(0, 2.7f);
+            Assert.That(AutoAligner.WallColumns.TallMask(panel, 2f), Is.True, "2 m: a 2.15 m poster panel passes for a wall");
+            Assert.That(AutoAligner.WallColumns.TallMask(panel, 2.4f), Is.False, "2.4 m: the panel is left out");
+            Assert.That(AutoAligner.WallColumns.TallMask(wall, 2.4f), Is.True, "a real wall still counts");
+            Assert.That(AutoAligner.WallColumns.TallMask(wall, 2.6f), Is.True);
+        }
+
+        [Test] public void WallHeightChoicesSnapAndCycle()
+        {
+            Assert.That(DemoPreferences.Snap(2.35f), Is.EqualTo(2.4f).Within(1e-4f));
+            Assert.That(DemoPreferences.Snap(9f), Is.EqualTo(2.6f).Within(1e-4f));
+            Assert.That(DemoPreferences.NextWallTop(2f), Is.EqualTo(2.2f).Within(1e-4f));
+            Assert.That(DemoPreferences.NextWallTop(2.6f), Is.EqualTo(2f).Within(1e-4f), "after the largest the smallest");
+        }
+
+        [Test] public void FineStepsTurnAroundTheViewerNotTheTwinOrigin()
+        {
+            var position = new Vector3(14, .3f, -22); var rotation = Quaternion.Euler(0, 30, 0);
+            var viewer = new Vector3(1, 1.6f, 2); var forward = new Vector3(.3f, -.2f, 1);
+            var under = new Vector3(viewer.x, 0, viewer.z); // the twin point under the viewer, on the floor
+            var local = Quaternion.Inverse(rotation) * (under - position);
+            var (p, r) = ManualAlignment.AroundViewer(position, rotation, viewer, forward, 0, 0, 0, .25f);
+            var after = p + r * local;
+            Assert.That(Vector3.Distance(after, under), Is.LessThan(1e-3f), "what lies under the viewer stays put");
+            Assert.That(Quaternion.Angle(r, rotation), Is.EqualTo(.25f).Within(.02f));
+            // The twin origin, 25 m away, swings instead: 0.25° there is about 11 cm.
+            Assert.That(Vector3.Distance(p, position), Is.InRange(.09f, .13f));
+        }
+
+        [Test] public void FineStepsMoveAlongTheFlattenedView()
+        {
+            var (p, _) = ManualAlignment.AroundViewer(Vector3.zero, Quaternion.identity, new Vector3(0, 1.6f, 0), new Vector3(0, -.9f, .1f), .05f, .01f, 0, 0);
+            Assert.That(p.x, Is.EqualTo(.05f).Within(1e-4f), "right of a view looking +Z and down is +X");
+            Assert.That(p.z, Is.EqualTo(.01f).Within(1e-4f), "forward stays level");
+            Assert.That(p.y, Is.EqualTo(0).Within(1e-6f));
+        }
+
+        [Test] public void TwoFloorMarksRestoreTheTwinPose()
+        {
+            var rotation = Quaternion.Euler(0, 37, 0); var position = new Vector3(3, -.42f, 5);
+            var aLocal = new Vector3(-12.3f, .42f, 4.1f); var bLocal = new Vector3(-10.1f, .42f, 6.6f);
+            var aWorld = position + rotation * aLocal; var bWorld = position + rotation * bLocal;
+            var (p, r) = LandmarkRestore.Solve(aLocal, bLocal, aWorld, bWorld);
+            Assert.That(Vector3.Distance(p, position), Is.LessThan(1e-3f));
+            Assert.That(Quaternion.Angle(r, rotation), Is.LessThan(.01f));
+            // Marks pinched 2 cm off still give the pose within a few centimetres and a fraction of a degree.
+            var (p2, r2) = LandmarkRestore.Solve(aLocal, bLocal, aWorld + new Vector3(.02f, 0, 0), bWorld + new Vector3(0, 0, -.02f));
+            Assert.That(Vector3.Distance(p2 + r2 * aLocal, aWorld), Is.LessThan(.04f));
+            Assert.That(Quaternion.Angle(r2, rotation), Is.LessThan(1f));
+        }
+
+        [Test] public void TheTwinFadesToRealityWhenTheRaterStepsOff()
+        {
+            Assert.That(TwinStyle.SafetyTarget(0, 0), Is.EqualTo(1).Within(1e-4f), "on the mat: solid");
+            Assert.That(TwinStyle.SafetyTarget(.45f, 0), Is.EqualTo(1).Within(1e-4f), "leaning stays solid");
+            float half = TwinStyle.SafetyTarget(.7f, 0);
+            Assert.That(half, Is.InRange(.2f, .95f), "fading");
+            Assert.That(TwinStyle.SafetyTarget(1.2f, 0), Is.LessThan(.15f), "a step off the mat: the room shows");
+            Assert.That(TwinStyle.SafetyTarget(.1f, 1.2f), Is.LessThan(.15f), "walking fast, even on the mat");
+        }
+
+        // ---- Person filter: spans on 0.2 m cells ----
+
+        static ChangeDetector Detector() => new ChangeDetector(new ScanCoverage(ScanCoverage.Parameters.Default), DemoCompareProfile.Detector(ChangeDetector.Parameters.Default));
+
+        /// <summary>The cells a vertical surface touches: a footprint polyline (twin X, Y), from the floor to a height.</summary>
+        static ChangeDetector.Change Upright(float height, params Vector2[] footprint)
+        {
+            var cells = new HashSet<Vector3Int>();
+            for (int i = 0; i + 1 < footprint.Length; i++)
+                for (int s = 0; s <= 40; s++)
+                {
+                    var q = Vector2.Lerp(footprint[i], footprint[i + 1], s / 40f);
+                    for (float z = .05f; z < height; z += .1f) cells.Add(new Vector3Int(Mathf.FloorToInt(q.x / .2f), Mathf.FloorToInt(q.y / .2f), Mathf.FloorToInt(z / .2f)));
+                }
+            var list = cells.ToArray();
+            var centroid = list.Aggregate(Vector3.zero, (sum, c) => sum + ((Vector3)c + Vector3.one * .5f) * .2f) / list.Length;
+            var min = list.Aggregate(new Vector3Int(999, 999, 999), Vector3Int.Min); var max = list.Aggregate(new Vector3Int(-999, -999, -999), Vector3Int.Max);
+            return new ChangeDetector.Change { Kind = CandidateKind.New, Cells = list, Centroid = centroid, Min = (Vector3)min * .2f, Max = ((Vector3)max + Vector3.one) * .2f };
+        }
+
+        /// <summary>The two faces of a w × d box turned by <paramref name="degrees"/> that a viewer at -X sees.</summary>
+        static Vector2[] Front(Vector2 centre, float w, float d, float degrees)
+        {
+            float a = degrees * Mathf.Deg2Rad; var u = new Vector2(Mathf.Cos(a), Mathf.Sin(a)); var v = new Vector2(-u.y, u.x);
+            var corners = new[] { centre - u * (w / 2) - v * (d / 2), centre + u * (w / 2) - v * (d / 2), centre + u * (w / 2) + v * (d / 2), centre - u * (w / 2) + v * (d / 2) };
+            int first = 0; for (int i = 1; i < 4; i++) if (corners[i].x < corners[first].x) first = i;
+            return new[] { corners[(first + 3) % 4], corners[first], corners[(first + 1) % 4] };
+        }
+
+        [Test] public void StandingPeopleAreFilteredAtAnyHeading()
+        {
+            var detector = Detector();
+            foreach (float degrees in new[] { 0f, 30f, 45f, 60f, 90f })
+                foreach (var centre in new[] { new Vector2(3.03f, 2.97f), new Vector2(3.1f, 3.1f), new Vector2(2.92f, 3.05f) })
+                {
+                    var person = Upright(1.75f, Front(centre, .55f, .35f, degrees));
+                    Assert.That(detector.PersonShaped(person), Is.True, $"person at {degrees}° {centre}: {detector.HorizontalSpan(person.Cells, person.Centroid):F2} m across");
+                }
+        }
+
+        [Test] public void PosterPanelsTablesAndCasesAreKept()
+        {
+            var detector = Detector();
+            foreach (float degrees in new[] { 0f, 30f, 45f, 90f })
+            {
+                var poster = Upright(2f, Front(new Vector2(3.05f, 3.05f), 1.15f, .1f, degrees));
+                Assert.That(detector.PersonShaped(poster), Is.False, $"poster panel at {degrees}°: {detector.HorizontalSpan(poster.Cells, poster.Centroid):F2} m across");
+            }
+            Assert.That(detector.PersonShaped(Upright(1.1f, Front(new Vector2(3, 3), .7f, .7f, 0))), Is.False, "standing table: too low");
+            Assert.That(detector.PersonShaped(Upright(.6f, Front(new Vector2(3, 3), .6f, .6f, 20))), Is.False, "case: too low");
+            Assert.That(new ChangeDetector(new ScanCoverage(ScanCoverage.Parameters.Default), ChangeDetector.Parameters.Default).P.FilterPersonShapes, Is.False,
+                "the walking inspection keeps everything");
+        }
+
+        // ---- Picking a change in the room ----
+
+        [Test] public void APinchRayHitsAChangeBox()
+        {
+            var min = new Vector3(2, 2, 0); var max = new Vector3(2.6f, 2.6f, .8f);
+            Assert.That(AnnotationVisuals.BoxHit(new Vector3(0, 2.3f, 1.6f), new Vector3(1, 0, -.4f).normalized, min, max, out float d), Is.True);
+            Assert.That(d, Is.InRange(2f, 2.4f));
+            Assert.That(AnnotationVisuals.BoxHit(new Vector3(0, 2.3f, 1.6f), new Vector3(1, 0, .2f).normalized, min, max, out _), Is.False, "over the top");
+            Assert.That(AnnotationVisuals.BoxHit(new Vector3(0, 2.3f, 1.6f), new Vector3(-1, 0, -.4f).normalized, min, max, out _), Is.False, "behind the ray");
+        }
+    }
+}

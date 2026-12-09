@@ -23,6 +23,10 @@ namespace TwinInspector
         /// <see cref="TrialGrowth"/> m² of new wall was scanned. Two agreeing confident matches in a row move the twin for review.</summary>
         const float TrialInterval = 4, TrialGrowth = 3, AgreeDistance = .25f, AgreeYaw = 2;
         const int DirectionBins = 18; // 10° bins of wall direction modulo 180°
+        /// <summary>How high (metres above the floor) a vertical surface must reach to count as a wall, for the scan and the match:
+        /// one of <see cref="AutoAligner.WallTopChoices"/>, chosen on the operator page and kept (2.4 m on demo day, above the
+        /// poster panels; 2 m otherwise).</summary>
+        public static float WallTopMin => DemoPreferences.WallTopMin;
         AppBootstrap app;
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         sealed class ChunkCoverage { public int Version; public float Floor, Ceiling;
@@ -180,14 +184,14 @@ namespace TwinInspector
             foreach (var chunk in app.SceneSource.Chunks) if (Counts(chunk) && chunk.Snapshot != null) chunks.Add(chunk.Snapshot);
             var rootMatrix = app.Root.transform.localToWorldMatrix;
             float twinFloor = app.Root.TwinToWorld(new Vector3(0, 0, app.Loader.Manifest.datum_z)).y, floorHint = TrackingSpace.FloorHeight(app.Origin);
-            lastFloorHint = floorHint;
-            return Task.Run(() => Solve(twin, chunks, rootMatrix, twinFloor, head, floorHint), lifetime.Token);
+            lastFloorHint = floorHint; float wallTop = WallTopMin;
+            return Task.Run(() => Solve(twin, chunks, rootMatrix, twinFloor, head, floorHint, wallTop), lifetime.Token);
         }
         float lastFloorHint;
 
         void Log(string label, AutoAligner.Result result, float started)
         {
-            DevLog.Write($"{label}: found={result.Found} reliable={result.Reliable} yaw={result.Yaw * Mathf.Rad2Deg:F2}° t={result.Translation:F3} inliers={result.Inliers:P0} rms={result.Rms * 100:F1}cm ambiguity={result.Ambiguity:F2} constraint={result.Constraint:F2} keptCurrent={result.KeptCurrent} ceiling={result.Ceiling:P0} of {result.CeilingPoints} pts{(result.CeilingIgnored ? " (ignored: agrees nowhere)" : "")} (scanned {Ceiling:F1}m²) floor={result.SceneFloor:F2} twinFloor={result.TwinFloor:F2} floorPoints={result.FloorPoints} walls=floor-to-{AutoAligner.WallTopMin:F1}m floorHint={lastFloorHint:F2} candidates={result.Candidates} walls={Walls:F1}m² reason='{result.Reason}' seconds={Time.realtimeSinceStartup - started:F1}");
+            DevLog.Write($"{label}: found={result.Found} reliable={result.Reliable} yaw={result.Yaw * Mathf.Rad2Deg:F2}° t={result.Translation:F3} inliers={result.Inliers:P0} rms={result.Rms * 100:F1}cm ambiguity={result.Ambiguity:F2} constraint={result.Constraint:F2} keptCurrent={result.KeptCurrent} ceiling={result.Ceiling:P0} of {result.CeilingPoints} pts{(result.CeilingIgnored ? " (ignored: agrees nowhere)" : "")} (scanned {Ceiling:F1}m²) floor={result.SceneFloor:F2} twinFloor={result.TwinFloor:F2} floorPoints={result.FloorPoints} walls=floor-to-{WallTopMin:F1}m floorHint={lastFloorHint:F2} candidates={result.Candidates} walls={Walls:F1}m² reason='{result.Reason}' seconds={Time.realtimeSinceStartup - started:F1}");
             if (result.All != null) foreach (var c in result.All) DevLog.Write($"  candidate yaw={c.yaw * Mathf.Rad2Deg:F2}° t={c.t:F2} inliers={c.inliers:P0} rms={c.rms * 100:F1}cm ceiling={c.ceiling:P0} of {c.ceilingPoints} score={c.score:P0}");
         }
 
@@ -243,7 +247,7 @@ namespace TwinInspector
 
         /// <summary>Tries the twin near its current placement first (fast, and keeps a nearly right alignment); the whole twin only if that is not reliable.</summary>
         /// <remarks>Both clouds are solved relative to the viewer, so "smallest change" and ambiguity distances are measured where the viewer stands.</remarks>
-        static AutoAligner.Result Solve(AutoAligner.Cloud twinLocal, List<SurfaceChunk.Geometry> chunks, Matrix4x4 root, float twinFloor, Vector3 head, float floorHint)
+        static AutoAligner.Result Solve(AutoAligner.Cloud twinLocal, List<SurfaceChunk.Geometry> chunks, Matrix4x4 root, float twinFloor, Vector3 head, float floorHint, float wallTopMin)
         {
             var h = new Vector3(head.x, 0, head.z);
             var sceneSamples = new AutoAligner.Accumulator();
@@ -261,11 +265,11 @@ namespace TwinInspector
                 if (Near(p, CropRadius)) { nearPoints.Add(p); nearNormals.Add(n); }
             }
             var near = new AutoAligner.Cloud { Points = nearPoints.ToArray(), Normals = nearNormals.ToArray() };
-            var local = near.Count > 0 ? AutoAligner.Solve(near, scene, twinFloor, head.y, floorHint) : new AutoAligner.Result { Reason = "too few points" };
+            var local = near.Count > 0 ? AutoAligner.Solve(near, scene, twinFloor, head.y, floorHint, wallTopMin) : new AutoAligner.Result { Reason = "too few points" };
             var pick = local;
             if (!local.Reliable && near.Count < whole.Count)
             {
-                var global = AutoAligner.Solve(whole, scene, twinFloor, head.y, floorHint);
+                var global = AutoAligner.Solve(whole, scene, twinFloor, head.y, floorHint, wallTopMin);
                 if (global.Reliable || !local.Found || global.Found && global.Inliers > local.Inliers * 1.05f) pick = global;
             }
             // Back to world: R(p − h) + t + h = R·p + (t + h − R·h).
@@ -388,12 +392,12 @@ namespace TwinInspector
                     foreach (var level in c.Levels) { levels.TryGetValue(level.Key, out float sum); levels[level.Key] = sum + level.Value; }
                     ShowScan(chunk);
                 }
-            // Walls: vertical columns that rise from the floor to 2 m or more, counted whole (low part included).
+            // Walls: vertical columns that rise from the floor to WallTopMin (2 m by default) or more, counted whole (low part included).
             var tall = new List<(int x, int z)>();
             foreach (var column in columnArea)
             {
                 var (x, z, d) = AutoAligner.WallColumns.Split(column.Key);
-                if (!columns.Tall(x, z, d)) continue;
+                if (!columns.Tall(x, z, d, WallTopMin)) continue;
                 walls += column.Value; directions[d] += column.Value; tall.Add((x, z));
             }
             UpdateWallMap(tall);

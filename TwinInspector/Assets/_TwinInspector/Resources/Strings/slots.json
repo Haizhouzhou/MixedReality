@@ -81,5 +81,9 @@
   "button.rescan": 12,
   "button.resetScan": 12,
   "button.forgetAlignment": 20,
-  "button.forget": 18
+  "button.forget": 18,
+  "demo.strip.overlay": 11,
+  "demo.strip.twin0": 11,
+  "demo.strip.changes": 11,
+  "demo.strip.findings": 11
 }

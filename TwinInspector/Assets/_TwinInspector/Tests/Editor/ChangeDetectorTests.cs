@@ -31,13 +31,13 @@ namespace TwinInspector.Tests
         static Matrix4x4 Swap { get { var m = Matrix4x4.zero; m.m00 = m.m12 = m.m21 = m.m33 = 1; return m; } }
         static Vector3 World(Vector3 twin) => new Vector3(twin.x, twin.z, twin.y);
 
-        static ScanCoverage Twin(List<Box> boxes)
+        static ScanCoverage Twin(List<Box> boxes, ScanCoverage.Parameters p)
         {
-            var c = new ScanCoverage(P); int n = 0;
+            var c = new ScanCoverage(p); int n = 0;
             foreach (var b in boxes)
             {
                 var (v, normals, t) = Mesh(b); var area = new Dictionary<Vector3Int, float>();
-                c.AddTwin("box" + n++, ScanCoverage.SampleTwin(v, normals, t, P, area), area);
+                c.AddTwin("box" + n++, ScanCoverage.SampleTwin(v, normals, t, p, area), area);
             }
             return c;
         }
@@ -85,7 +85,12 @@ namespace TwinInspector.Tests
             public List<Box> Reality; public Vector3 Offset; // the room now, and how far it is off the twin (alignment error)
             readonly Dictionary<string, HashSet<Vector3Int>> chunks = new Dictionary<string, HashSet<Vector3Int>>();
             public float Time;
-            public Walk(List<Box> twin, List<Box> reality) { Coverage = Twin(twin); Detector = new ChangeDetector(Coverage, D); Reality = reality; }
+            /// <param name="demo">The demo-day thresholds (<see cref="DemoCompareProfile"/>) instead of the walking inspection's.</param>
+            public Walk(List<Box> twin, List<Box> reality, bool demo = false)
+            {
+                Coverage = Twin(twin, demo ? DemoCompareProfile.Coverage(P) : P);
+                Detector = new ChangeDetector(Coverage, demo ? DemoCompareProfile.Detector(D) : D); Reality = reality;
+            }
 
             /// <summary>The scene mesh is re-made from scratch (after the room changed): old surfaces are gone.</summary>
             public void Remesh() { foreach (var id in chunks.Keys) Detector.RemoveChunk(id); chunks.Clear(); }
@@ -112,7 +117,7 @@ namespace TwinInspector.Tests
                 foreach (var id in touched.OrderBy(x => x))
                 {
                     var vertices = chunks[id].Select(q => World((Vector3)q * .03f)).ToArray();
-                    var o = ScanCoverage.Observe(vertices, Swap, World(headTwin), P); o.Id = id; o.Sequence = ++sequence;
+                    var o = ScanCoverage.Observe(vertices, Swap, World(headTwin), Coverage.P); o.Id = id; o.Sequence = ++sequence;
                     Detector.Carve(o);
                     confirmed.Clear(); Coverage.Apply(o, Time, confirmed); Detector.Apply(o, confirmed);
                 }
@@ -131,6 +136,8 @@ namespace TwinInspector.Tests
                     for (int s = 0; s < steps; s++) At(Vector3.Lerp(a, b, s / (float)steps));
                 }
             }
+            /// <summary>Demo day: the rater stands on the mat and looks around, one scene-mesh update a second.</summary>
+            public void Stand(Vector3 headTwin, int seconds) { for (int i = 0; i < seconds; i++) At(headTwin); }
             /// <summary>Time passes with no new scans (persistence and stability).</summary>
             public void Wait(int seconds) { for (int i = 0; i < seconds; i++) { Detector.Evaluate(Time); Time += 1; } }
             public List<ChangeDetector.Change> Changes => Detector.Changes.ToList();
@@ -289,6 +296,54 @@ namespace TwinInspector.Tests
             walk.Coverage.ClearObserved(); walk.Detector.Clear(); walk.Wait(2);
             Assert.That(walk.Changes, Is.Empty);
             Assert.That(walk.Detector.PresentCells, Is.EqualTo(0));
+        }
+
+        // ---- Demo day: a rater standing still on a mat and turning their head (DemoCompareProfile) ----
+
+        static readonly Vector3 Mat = new Vector3(2, 3, 1.6f);
+        static string Rejected(Walk walk) => " | rejected: " + string.Join("; ", walk.Detector.Rejected);
+
+        [Test] public void AStillRaterFindsACasePutDownTwoMetresAway()
+        {
+            var box = B(4, 2.7f, 0, 4.6f, 3.3f, .7f); // the operator's 0.6 m case, 2 m in front of the mat
+            var demo = new Walk(Room(), With(Room(), box), true);
+            demo.Stand(Mat, 14); demo.Wait(4);
+            var changes = demo.Changes;
+            Assert.That(changes.Count, Is.EqualTo(1), Describe(changes) + Rejected(demo));
+            Assert.That(changes[0].Kind, Is.EqualTo(CandidateKind.New));
+            Assert.That(Inside(changes[0], box), Is.True, Describe(changes));
+        }
+
+        [Test] public void AStillRaterFindsACaseThreeMetresAwayOnlyWithTheDemoProfile()
+        {
+            var box = B(4.7f, 2.7f, 0, 5.3f, 3.3f, .8f);
+            var walking = new Walk(Room(), With(Room(), box));
+            walking.Stand(Mat, 14); walking.Wait(4);
+            Assert.That(walking.Changes, Is.Empty, "walking thresholds: beyond 2.5 m a cell needs a second place 0.5 m away. " + Describe(walking.Changes));
+            var demo = new Walk(Room(), With(Room(), box), true);
+            demo.Stand(Mat, 14); demo.Wait(4);
+            var changes = demo.Changes;
+            Assert.That(changes.Count, Is.EqualTo(1), Describe(changes) + Rejected(demo));
+            Assert.That(Inside(changes[0], box), Is.True, Describe(changes));
+        }
+
+        [Test] public void AStillRaterSeesNoChangesInAnUnchangedRoom()
+        {
+            var demo = new Walk(With(Room(), Cabinet), With(Room(), Cabinet), true);
+            demo.Stand(Mat, 14); demo.Wait(4);
+            Assert.That(demo.Changes, Is.Empty, Describe(demo.Changes));
+        }
+
+        [Test] public void APersonStandingNearTheRaterIsNotAChange()
+        {
+            var person = B(3.9f, 3.6f, 0, 4.3f, 4.15f, 1.75f); // 0.4 × 0.55 m, 1.75 m tall, 2 m from the mat
+            var demo = new Walk(Room(), With(Room(), person), true);
+            demo.Stand(Mat, 14); demo.Wait(4);
+            Assert.That(demo.Changes, Is.Empty, Describe(demo.Changes));
+            Assert.That(string.Join("; ", demo.Detector.Rejected), Does.Contain("person-shaped"), Rejected(demo));
+            var counted = new Walk(Room(), With(Room(), person), true); counted.Detector.P.FilterPersonShapes = false;
+            counted.Stand(Mat, 14); counted.Wait(4);
+            Assert.That(counted.Changes.Count(c => c.Kind == CandidateKind.New), Is.EqualTo(1), "with the filter off it is New: " + Describe(counted.Changes) + Rejected(counted));
         }
     }
 }
