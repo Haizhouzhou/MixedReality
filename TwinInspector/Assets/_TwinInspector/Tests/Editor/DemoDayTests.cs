@@ -82,14 +82,18 @@ namespace TwinInspector.Tests
         static ChangeDetector Detector() => new ChangeDetector(new ScanCoverage(ScanCoverage.Parameters.Default), DemoCompareProfile.Detector(ChangeDetector.Parameters.Default));
 
         /// <summary>The cells a vertical surface touches: a footprint polyline (twin X, Y), from the floor to a height.</summary>
-        static ChangeDetector.Change Upright(float height, params Vector2[] footprint)
+        static ChangeDetector.Change Upright(float height, params Vector2[] footprint) => UprightFrom(0, height, footprint);
+
+        /// <summary>As <see cref="Upright"/>, but New only from <paramref name="bottom"/> up (what the detector finds: never the
+        /// cells next to the floor, and from the mat often only the upper body).</summary>
+        static ChangeDetector.Change UprightFrom(float bottom, float height, params Vector2[] footprint)
         {
             var cells = new HashSet<Vector3Int>();
             for (int i = 0; i + 1 < footprint.Length; i++)
                 for (int s = 0; s <= 40; s++)
                 {
                     var q = Vector2.Lerp(footprint[i], footprint[i + 1], s / 40f);
-                    for (float z = .05f; z < height; z += .1f) cells.Add(new Vector3Int(Mathf.FloorToInt(q.x / .2f), Mathf.FloorToInt(q.y / .2f), Mathf.FloorToInt(z / .2f)));
+                    for (float z = bottom + .05f; z < height; z += .1f) cells.Add(new Vector3Int(Mathf.FloorToInt(q.x / .2f), Mathf.FloorToInt(q.y / .2f), Mathf.FloorToInt(z / .2f)));
                 }
             var list = cells.ToArray();
             var centroid = list.Aggregate(Vector3.zero, (sum, c) => sum + ((Vector3)c + Vector3.one * .5f) * .2f) / list.Length;
@@ -115,6 +119,17 @@ namespace TwinInspector.Tests
                     var person = Upright(1.75f, Front(centre, .55f, .35f, degrees));
                     Assert.That(detector.PersonShaped(person), Is.True, $"person at {degrees}° {centre}: {detector.HorizontalSpan(person.Cells, person.Centroid):F2} m across");
                 }
+        }
+
+        [Test] public void PeopleSeenFromTheKneesOrTheWaistUpAreStillPeople()
+        {
+            // New cells start 0.4 m above the floor at the earliest, so what counts is how high the top is above the floor,
+            // not the cluster's own height (a 1.55 m person seen from 0.4 m up spans 1.2 m of cells).
+            var detector = Detector(); var front = Front(new Vector2(3.03f, 2.97f), .55f, .35f, 30);
+            Assert.That(detector.PersonShaped(UprightFrom(.4f, 1.75f, front)), Is.True, "1.75 m person, New from 0.4 m up");
+            Assert.That(detector.PersonShaped(UprightFrom(.4f, 1.55f, front)), Is.True, "1.55 m person, New from 0.4 m up");
+            Assert.That(detector.PersonShaped(UprightFrom(1f, 1.75f, front)), Is.True, "only the upper body is New");
+            Assert.That(detector.PersonShaped(UprightFrom(.4f, 1.25f, Front(new Vector2(3, 3), .6f, .5f, 0))), Is.False, "a 1.25 m counter, New from 0.4 m up, stays a change");
         }
 
         [Test] public void PosterPanelsTablesAndCasesAreKept()

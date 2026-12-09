@@ -76,7 +76,7 @@ namespace TwinInspector
             /// <summary>The wearer counts as looking at a hint within this distance of its nearest cell: well inside
             /// CloseRangeM, so its cells do get close rays meanwhile.</summary>
             public float LookRangeM;
-            /// <summary>Demo day: a New cluster taller than PersonMinHeightM whose longest horizontal span stays under
+            /// <summary>Demo day: a New cluster reaching higher than PersonMinHeightM above the floor whose longest horizontal span stays under
             /// PersonMaxSpanM is a person standing there, not a change: the public walks around a rater who stands still. Spans are
             /// measured on 0.2 m cells, so a person 0.55 m across touches 3-5 cells and measures 0.6-1.0 m (median 0.88 m seen from
             /// one side, at random headings and cell phases), while a poster panel 1.15 m wide measures 1.12 m or more. A standing
@@ -411,7 +411,7 @@ namespace TwinInspector
                 var change = Describe(member.ToArray(), kind);
                 string Why(string reason) => FormattableString.Invariant($"{kind} {member.Count} cells {change.SurfaceM2:F2} m² shape {change.Shape.x:F2}/{change.Shape.y:F2} at ({change.Centroid.x:F1}, {change.Centroid.y:F1}, {change.Centroid.z:F1}): {reason}");
                 if (!NearScanned(change)) { Rejected.Add(Why("not near a scanned block")); continue; }
-                if (kind == CandidateKind.New && P.FilterPersonShapes && PersonShaped(change)) { Rejected.Add(Why(FormattableString.Invariant($"person-shaped, {change.Extent.z:F2} m tall, {HorizontalSpan(change.Cells, change.Centroid):F2} m across"))); continue; }
+                if (kind == CandidateKind.New && P.FilterPersonShapes && PersonShaped(change)) { Rejected.Add(Why(FormattableString.Invariant($"person-shaped, top {TopAboveFloor(change):F2} m above the floor, {HorizontalSpan(change.Cells, change.Centroid):F2} m across"))); continue; }
                 if (member.Count >= P.MinCells && change.Shape.x >= P.MinExtentM - 1e-3f && change.Shape.y >= P.MinBreadthM - 1e-3f && change.SurfaceM2 >= P.MinSurfaceM2 - 1e-4f)
                 { found.Add(change); continue; }
                 // Too small to tell: a place for the wearer to look at.
@@ -487,8 +487,16 @@ namespace TwinInspector
             return new Vector3(Mathf.Sqrt(12 * Mathf.Max(0, e.x) + c2), Mathf.Sqrt(12 * Mathf.Max(0, e.y) + c2), Mathf.Sqrt(12 * Mathf.Max(0, e.z) + c2));
         }
 
-        /// <summary>A standing person: taller than PersonMinHeightM and narrower than PersonMaxSpanM across, whichever way they face.</summary>
-        public bool PersonShaped(Change change) => change.Extent.z > P.PersonMinHeightM && HorizontalSpan(change.Cells, change.Centroid) < P.PersonMaxSpanM;
+        /// <summary>A standing person: taller than PersonMinHeightM and narrower than PersonMaxSpanM across, whichever way they face.
+        /// "Taller" is the top above the floor (<see cref="TopAboveFloor"/>), not the cluster's own height: New cells start a
+        /// cell or two above the floor at the earliest (the floor's cells keep their neighbours out, <see cref="Clear"/>), so a
+        /// 1.75 m person seen from the feet up spans only about 1.4 m of cells, and from one place often only the legs or the
+        /// upper body are New at all.</summary>
+        public bool PersonShaped(Change change) => TopAboveFloor(change) > P.PersonMinHeightM && HorizontalSpan(change.Cells, change.Centroid) < P.PersonMaxSpanM;
+
+        /// <summary>How high the cluster reaches above the floor (the datum): the centre of its top cells, within half a cell of the
+        /// real top.</summary>
+        public float TopAboveFloor(Change change) => change.Max.z - CellM * .5f - coverage.P.DatumZ;
 
         /// <summary>Longest length of the cells seen from above (twin X and Y; Z is up): the larger principal axis of the 2×2
         /// horizontal covariance, L = √(12 λ + cell²) as in <see cref="Lengths"/>. It does not depend on the heading, so a person
