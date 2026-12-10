@@ -2,7 +2,7 @@
 
 TwinInspector is a Unity application for inspecting a scanned building on Samsung Galaxy XR. It lays the building's 2022 digital twin over camera passthrough and aligns it to the room by hand, with surveyed markers or automatically from the headset's scene mesh. It finds where the room has changed since the scan, and stores inspection notes in the building's original coordinates. The same project runs in the Unity Editor with mouse and keyboard, and can replay a recorded headset walk.
 
-**Version 1.14.0** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
+**Version 1.14.1** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
 
 [Setup and development guide](TwinInspector/README.md) · [Development notes](TwinInspector/docs/DEVLOG.md) · [Space data releases](https://github.com/Haizhouzhou/MixedReality/releases)
 
@@ -27,13 +27,13 @@ TwinInspector is a Unity application for inspecting a scanned building on Samsun
 | **03 Annotate** | Place or select an annotation; Auto compare. |
 | **04 List** | Annotations and change candidates: confirm, dismiss, retype, delete, export. |
 
-The gear cell left of the strip opens **00 Setup**: switch space, Preferences (language, input, menu position, sound), Guide and Close.
+The gear cell left of the strip opens **00 Setup**: switch space, Preferences (language, input, menu position, sound), Guide, Diagnostics, **Rater UI** (asks first, then switches to the demo-day UI) and Close.
 
 ### Demo day (rater UI)
 
 From 1.14.0 the app starts in the rater UI for the demo-day stand in Foyer EO Nord (HG E3 Hall): it opens that space without asking and shows a Start card. The strip has four steps for a first-time wearer standing on a mat: **01 Overlay** (the 2022 scan as lines on the room), **02 Twin** (the scan alone, fading to the room when the wearer steps off), **03 What's new** (new objects are boxed; pinch one to select it, pinch again or Save to keep it, Undo for 5 s) and **04 Findings**. People standing around are not reported, and Missing objects are hidden unless the operator turns them on.
 
-Holding the strip's left cell for 2 s (or F12 in the Editor) opens the operator pages: **Next rater** (export the findings and clear them), **Idle**, and **Set up**: Alignment (Auto align with walls counted above 2.4 m, so poster panels are ignored; fine steps around the operator; Snap to floor; Save), **Floor marks** (two taped marks that restore the alignment after a restart when anchors fail), Space, the people and missing toggles, Language, Performance and **Classic UI**, which switches back to the four sections above (and the same button switches to the rater UI again).
+Tapping the strip's left cell (it shows the version) asks first: **Switch** to the Classic UI, open the **Operator** page, or Cancel. Holding it for 2 s (or F12 in the Editor) still opens the operator pages directly: **Next rater** (export the findings and clear them), **Idle**, and **Set up**: Alignment (Auto align with walls counted above 2.4 m, so poster panels are ignored; fine steps around the operator; Snap to floor; Save), **Floor marks** (two taped marks that restore the alignment after a restart when anchors fail), Space, the people and missing toggles, Language, Performance and **Classic UI**, which switches back to the four sections above (and the same button switches to the rater UI again).
 
 ## Auto compare
 
@@ -99,7 +99,7 @@ The packaged hall demo loads when no external data is present. To replay a recor
 The app runs standalone on the headset. A computer is needed only to install it, transfer space data and fetch recordings or exports. Build the APK in Unity (File → Build Profiles → Android → Build), connect the headset with USB debugging enabled, and run:
 
 ```bash
-adb install -r TwinInspector-1.14.0.apk
+adb install -r TwinInspector-1.14.1.apk
 ```
 
 ```bash
@@ -108,12 +108,13 @@ adb shell am start -n com.mrtwin.inspector/com.unity3d.player.UnityPlayerGameAct
 
 Grant the camera, scene-understanding and hand-tracking permissions. The APK includes both demo-day foyers (HG E3 and E7 Hall) in full detail, reduced-detail HG Main Hall and CAB Main Hall, and the MobileSAM models for Select object, which the app installs into its storage on first start. Full-detail spaces are in the [`data-2026-12-02` release](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-12-02); see [Download space data](TwinInspector/README.md#download-space-data-from-github-releases).
 
-The version is **1.14.0**, Android version code **23**. The APK is about 200 MB, over GitHub's 100 MB file limit, so share it as a release asset or file rather than committing it. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
+The version is **1.14.1**, Android version code **24**. The APK is about 200 MB, over GitHub's 100 MB file limit, so share it as a release asset or file rather than committing it. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
 
 ## Release history
 
 | Version | Changes |
 | --- | --- |
+| 1.14.1 | A tap on the dock's left cell asks before switching between the rater and Classic UI and also opens the operator page; Setup has a Rater UI button; the 2 s hold stays as a fallback |
 | 1.14.0 | Demo day: rater UI (Start, Overlay, Twin, What's new, Findings) and a hidden operator page (Next rater, Idle, alignment with wall height, fine steps around the viewer, floor marks, Classic UI); both foyers in full detail in the APK, Foyer Nord (HG E3) by default; 72 Hz with a 500k triangle budget, opaque Twin view and tiles kept while standing; Twin fades to the room on stepping off; still-rater change thresholds (4 m) with a person filter and New only |
 | 1.13.1 | MobileSAM models packaged in the APK and installed on first start; `push_twin.ps1 -Models` removed |
 | 1.13.0 | Fixes from the 8 Dec headset test: Both input and a closer menu by default; the menu no longer moves while read; no hand ray through panels in Tap mode; Select object in Overlay, and on unlabelled spots MobileSAM runs in the same pinch; auto align always stops for review; scan no longer lowered 15 cm; Floor snap uses the twin floor under you; two-hand drag only on Roam; HG E3 datum −0.42 m; version shown from the build; version, drag and floor-point log lines |

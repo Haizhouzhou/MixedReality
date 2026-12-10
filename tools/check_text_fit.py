@@ -148,6 +148,16 @@ def main():
         check(f"{c} demo.start.body0 (four lines)", year("demo.start.body0"), 4 * 432 * .85, 18)
         for key in ("demo.overlay.body0", "demo.twin.body0"):
             check(f"{c} {key} (six lines)", year(key), 6 * 432 * .85, 18)
+        # UI switch confirmation (a plain press on the left cell, or Setup > Rater UI): heading, body, three 144 px buttons.
+        for key in ("uiSwitch.toClassic.heading", "uiSwitch.toRater.heading"):
+            check(f"{c} {key} heading", t[key], 432, 24, "semibold")
+        for key in ("uiSwitch.toClassic.body", "uiSwitch.toRater.body"):
+            check(f"{c} {key} (five lines)", t[key], 5 * 432 * .85, 18)
+        for key in ("button.switch", "uiSwitch.operator", "button.cancel"):
+            check(f"{c} {key} (144 px)", t[key], 120, 21, shrink_to=16)
+        # Classic Setup bottom row: Guide 100, Diagnostics 120, Rater UI 108, Close 104 px.
+        for key, button in (("button.guide", 100), ("button.diagnostics", 120), ("uiSwitch.raterShort", 108), ("button.close", 104)):
+            check(f"{c} setup {key} ({button} px)", t[key], button - 24, 21, shrink_to=16)
         selected = t["demo.changes.selected01"].replace("{0}", "0.6 × 0.4 × 0.8 m").replace("{1:0.0}", "12.5")
         check(f"{c} demo.changes.selected01 (four lines)", selected, 4 * 432 * .85, 18)
         for key in ("demo.changes.saved0", "demo.changes.hint", "demo.findings.empty", "operator.idle.body"):

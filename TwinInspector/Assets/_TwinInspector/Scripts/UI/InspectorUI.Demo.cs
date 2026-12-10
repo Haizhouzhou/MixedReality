@@ -10,12 +10,14 @@ namespace TwinInspector
     /// press Save to keep it, Undo for 5 s) and 04 Findings (what they saved). Everything fragile happens before raters come,
     /// on operator pages that open from a 2 s hold on the dock's left cell: alignment (Auto align with a wall height, fine
     /// steps around the operator, two floor marks to restore it after a restart), Next rater (export and clear), Idle, and the
-    /// switch back to the Classic UI.
+    /// switch back to the Classic UI. A plain press on the left cell asks first (uiSwitch): switch UI, operator page or cancel.
     /// </summary>
     public sealed partial class InspectorUI
     {
         string lastSavedId; float undoUntil, noMeshSince = -1;
         string pendingDemoSpace;
+        /// <summary>The page the UI switch confirmation returns to on Cancel.</summary>
+        string uiSwitchReturn = "setup";
         bool coarseOperator;
         /// <summary>Seconds a saved finding can be undone from the Find changes page.</summary>
         public const float UndoSeconds = 5;
@@ -47,8 +49,32 @@ namespace TwinInspector
             Show(targets[Mathf.Clamp(cell, 0, 3)]);
         }
 
-        /// <summary>A plain press on the left cell: Setup in the Classic UI, nothing for raters (held 2 s it opens the operator page).</summary>
-        public void GearPressed() { if (!DemoActive) Show("setup"); }
+        /// <summary>A plain press on the left cell: Setup in the Classic UI; for raters a confirmation that offers the Classic UI or
+        /// the operator page, so a tap behind the operator's back changes nothing. Held 2 s it still opens the operator page.</summary>
+        public void GearPressed()
+        {
+            if (!DemoActive) { Show("setup"); return; }
+            AskUiSwitch(page);
+        }
+
+        /// <summary>Opens the UI switch confirmation; Cancel returns to <paramref name="from"/>.</summary>
+        void AskUiSwitch(string from)
+        {
+            if (from != "uiSwitch") uiSwitchReturn = string.IsNullOrEmpty(from) ? Home : from;
+            Show("uiSwitch");
+        }
+
+        /// <summary>Switch to the other UI, open the operator page, or go back. Reached with a plain press in both UIs (rater UI:
+        /// the left cell; Classic UI: Setup, Rater UI), because a steady 2 s hold is hard to hit with a hand on the headset.</summary>
+        void UiSwitchPage()
+        {
+            bool toClassic = DemoActive;
+            panel.Header(L.Get("uiSwitch.label"), L.Get(toClassic ? "uiSwitch.toClassic.heading" : "uiSwitch.toRater.heading"), "v" + Application.version);
+            panel.Text(L.Get(toClassic ? "uiSwitch.toClassic.body" : "uiSwitch.toRater.body"), 24, 100, 432, 132, 18);
+            panel.Button(L.Get("button.switch"), 24, 248, 144, () => SetDemo(!DemoActive), true);
+            panel.Button(L.Get("uiSwitch.operator"), 168, 248, 144, () => Show("operator"));
+            panel.Button(L.Get("button.cancel"), 312, 248, 144, () => Show(uiSwitchReturn == "uiSwitch" ? Home : uiSwitchReturn));
+        }
 
         void SetDemo(bool demo)
         {
@@ -67,7 +93,7 @@ namespace TwinInspector
                 case "demoChanges": return 2;
                 case "findings": return 3;
                 case "demoStart": return -1;
-                case "idle": case "operator": case "operatorSetup": case "operatorAlign": case "operatorNudge": case "landmarks": case "operatorSpace": return ToolStrip.SetupIndex;
+                case "uiSwitch": case "idle": case "operator": case "operatorSetup": case "operatorAlign": case "operatorNudge": case "landmarks": case "operatorSpace": return ToolStrip.SetupIndex;
                 default: return null;
             }
         }
@@ -109,6 +135,7 @@ namespace TwinInspector
                 case "demoChanges": DemoChangesPage(); return true;
                 case "findings": FindingsPage(); return true;
                 case "idle": IdlePage(); return true;
+                case "uiSwitch": UiSwitchPage(); return true;
                 case "operator": OperatorPage(); return true;
                 case "operatorSetup": OperatorSetupPage(); return true;
                 case "operatorAlign": OperatorAlignPage(); return true;

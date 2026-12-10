@@ -192,9 +192,12 @@ namespace TwinInspector
             { if (!app.Starting) panel.Button(L.Get("button.retrySetup"),24,184,432,() => Run(app.InitializeAsync)); return; }
             panel.Button(L.Format("button.space0",app.Space.name),24,168,208,() => Show("space"));
             panel.Button(L.Get("button.preferences"),248,168,208,() => Show("preferences"));
-            panel.Button(L.Get("button.guide"),24,248,144,() => Show("guide"));
-            panel.Button(L.Get("button.diagnostics"),168,248,144,() => Show("diagnostics"));
-            panel.Button(L.Get("button.close"),312,248,144,() => { panel.gameObject.SetActive(false); if(spatialStrip) spatialStrip.Select(-1); });
+            // Four buttons sized to their longest translation (tools/check_text_fit.py).
+            panel.Button(L.Get("button.guide"),24,248,100,() => Show("guide"));
+            panel.Button(L.Get("button.diagnostics"),124,248,120,() => Show("diagnostics"));
+            // Back to the rater UI with a press and a confirmation (the 2 s hold on the gear still opens the operator page).
+            panel.Button(L.Get("uiSwitch.raterShort"),244,248,108,() => AskUiSwitch("setup"));
+            panel.Button(L.Get("button.close"),352,248,104,() => { panel.gameObject.SetActive(false); if(spatialStrip) spatialStrip.Select(-1); });
         }
         void ViewPage()
         {

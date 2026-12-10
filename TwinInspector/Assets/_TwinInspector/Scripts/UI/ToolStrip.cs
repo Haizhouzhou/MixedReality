@@ -29,12 +29,12 @@ namespace TwinInspector
         public void Initialize(AppBootstrap application,PanelBase panel)
         {
             app=application; strip=panel; panel.StripLayout(3*SideWidth-3+4*Step+1); cells=new SwissButton[4];
-            // A press opens Setup (Classic UI); held 2 s it opens the operator page, in either UI.
+            // A press opens Setup (Classic UI) or asks to switch UI (rater UI); held 2 s it opens the operator page, in either UI.
             gear=SideCell(panel,"Setup",0,()=>{ if(!gearHold.FiredThisPress) app.UI.GearPressed(); }).GetComponent<SwissButton>();
             gearHold=gear.gameObject.AddComponent<HoldButton>(); gearHold.Seconds=2; gearHold.Held=()=>app.UI.Show("operator");
             gearGlyph=PanelBase.Rectangle("Gear",gear.transform,(SideWidth-28)/2,18,28,28).gameObject.AddComponent<GearGlyph>();
             gearGlyph.Ink=gear.GetComponentInChildren<TMP_Text>(); gearGlyph.raycastTarget=false;
-            // Rater UI: the cell shows only the version, small; nothing on it invites a tap.
+            // Rater UI: the cell shows only the version, small; a tap asks before anything changes (InspectorUI.GearPressed).
             versionText=panel.Text("v"+Application.version,4,24,SideWidth-8,16,DesignTokens.Caption,false,gear.transform); versionText.alignment=TextAlignmentOptions.Center; versionText.gameObject.SetActive(false);
             for(int i=0;i<4;i++)
             {
