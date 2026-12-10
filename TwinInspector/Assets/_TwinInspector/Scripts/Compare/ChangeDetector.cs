@@ -76,9 +76,18 @@ namespace TwinInspector
             /// <summary>The wearer counts as looking at a hint within this distance of its nearest cell: well inside
             /// CloseRangeM, so its cells do get close rays meanwhile.</summary>
             public float LookRangeM;
+            /// <summary>Demo day: a New cluster reaching higher than PersonMinHeightM above the floor whose longest horizontal span stays under
+            /// PersonMaxSpanM is a person standing there, not a change: the public walks around a rater who stands still. Spans are
+            /// measured on 0.2 m cells, so a person 0.55 m across touches 3-5 cells and measures 0.6-1.0 m (median 0.88 m seen from
+            /// one side, at random headings and cell phases), while a poster panel 1.15 m wide measures 1.12 m or more. A standing
+            /// table (1.1 m) or a case (0.6 m) is never tall enough. A roll-up banner under 1 m wide can be taken for a person.
+            /// Off by default: the inspector walking alone sees nobody standing still.</summary>
+            public bool FilterPersonShapes;
+            public float PersonMinHeightM, PersonMaxSpanM;
             public static Parameters Default => new Parameters{EndMarginM=.3f,MinCrossing=.34f,MaxBehindM=2,MinRays=3,ClearanceCells=1,TopMarginM=.4f,
                 PersistS=5,MinCells=12,MinSurfaceM2=1,MinExtentM=.4f,MinBreadthM=.35f,PairDistanceM=3,PairSizeRatio=2.5f,StableEvaluations=2,GraceEvaluations=2,GateRatio=.5f,GateBlocks=6,
-                AnchoredMarginM=.12f,HintMinCells=5,HintMinSurfaceM2=.2f,CloseRangeM=2,CloseShare=.6f,DropShare=.3f,CloseLookS=4,LookRangeM=1.5f};
+                AnchoredMarginM=.12f,HintMinCells=5,HintMinSurfaceM2=.2f,CloseRangeM=2,CloseShare=.6f,DropShare=.3f,CloseLookS=4,LookRangeM=1.5f,
+                FilterPersonShapes=false,PersonMinHeightM=1.4f,PersonMaxSpanM=1};
         }
 
         public sealed class Change
@@ -125,7 +134,9 @@ namespace TwinInspector
         sealed class Evidence { public int Rays, CloseRays; public Vector3 FirstHead; public bool Confirmed; }
         static readonly Vector3Int[] Axes = { new Vector3Int(1,0,0), new Vector3Int(-1,0,0), new Vector3Int(0,1,0), new Vector3Int(0,-1,0), new Vector3Int(0,0,1), new Vector3Int(0,0,-1) };
 
-        public readonly Parameters P;
+        /// <summary>The rules. Thresholds may be retuned between evaluations (<see cref="ScanCompare.ApplyProfile"/>); cells
+        /// already found stay, and the new thresholds apply from the next evaluation.</summary>
+        public Parameters P;
         readonly ScanCoverage coverage;
         readonly Dictionary<string,(int sequence, Vector3Int[] cells)> chunks = new Dictionary<string,(int, Vector3Int[])>();
         readonly Dictionary<Vector3Int,int> present = new Dictionary<Vector3Int,int>();
@@ -400,6 +411,7 @@ namespace TwinInspector
                 var change = Describe(member.ToArray(), kind);
                 string Why(string reason) => FormattableString.Invariant($"{kind} {member.Count} cells {change.SurfaceM2:F2} m² shape {change.Shape.x:F2}/{change.Shape.y:F2} at ({change.Centroid.x:F1}, {change.Centroid.y:F1}, {change.Centroid.z:F1}): {reason}");
                 if (!NearScanned(change)) { Rejected.Add(Why("not near a scanned block")); continue; }
+                if (kind == CandidateKind.New && P.FilterPersonShapes && PersonShaped(change)) { Rejected.Add(Why(FormattableString.Invariant($"person-shaped, top {TopAboveFloor(change):F2} m above the floor, {HorizontalSpan(change.Cells, change.Centroid):F2} m across"))); continue; }
                 if (member.Count >= P.MinCells && change.Shape.x >= P.MinExtentM - 1e-3f && change.Shape.y >= P.MinBreadthM - 1e-3f && change.SurfaceM2 >= P.MinSurfaceM2 - 1e-4f)
                 { found.Add(change); continue; }
                 // Too small to tell: a place for the wearer to look at.
@@ -473,6 +485,29 @@ namespace TwinInspector
             var e = Eigenvalues(xx / n, xy / n, xz / n, yy / n, yz / n, zz / n);
             float c2 = CellM * CellM;
             return new Vector3(Mathf.Sqrt(12 * Mathf.Max(0, e.x) + c2), Mathf.Sqrt(12 * Mathf.Max(0, e.y) + c2), Mathf.Sqrt(12 * Mathf.Max(0, e.z) + c2));
+        }
+
+        /// <summary>A standing person: taller than PersonMinHeightM and narrower than PersonMaxSpanM across, whichever way they face.
+        /// "Taller" is the top above the floor (<see cref="TopAboveFloor"/>), not the cluster's own height: New cells start a
+        /// cell or two above the floor at the earliest (the floor's cells keep their neighbours out, <see cref="Clear"/>), so a
+        /// 1.75 m person seen from the feet up spans only about 1.4 m of cells, and from one place often only the legs or the
+        /// upper body are New at all.</summary>
+        public bool PersonShaped(Change change) => TopAboveFloor(change) > P.PersonMinHeightM && HorizontalSpan(change.Cells, change.Centroid) < P.PersonMaxSpanM;
+
+        /// <summary>How high the cluster reaches above the floor (the datum): the centre of its top cells, within half a cell of the
+        /// real top.</summary>
+        public float TopAboveFloor(Change change) => change.Max.z - CellM * .5f - coverage.P.DatumZ;
+
+        /// <summary>Longest length of the cells seen from above (twin X and Y; Z is up): the larger principal axis of the 2×2
+        /// horizontal covariance, L = √(12 λ + cell²) as in <see cref="Lengths"/>. It does not depend on the heading, so a person
+        /// turned 45° measures the same.</summary>
+        public float HorizontalSpan(Vector3Int[] cells, Vector3 centroid)
+        {
+            float xx = 0, xy = 0, yy = 0;
+            foreach (var c in cells) { var d = Center(c) - centroid; xx += d.x * d.x; xy += d.x * d.y; yy += d.y * d.y; }
+            float n = Mathf.Max(1, cells.Length); xx /= n; xy /= n; yy /= n;
+            float half = (xx - yy) * .5f, largest = (xx + yy) * .5f + Mathf.Sqrt(half * half + xy * xy);
+            return Mathf.Sqrt(12 * Mathf.Max(0, largest) + CellM * CellM);
         }
 
         /// <summary>Eigenvalues of a symmetric 3×3 matrix, largest first (closed form, Smith 1961).</summary>

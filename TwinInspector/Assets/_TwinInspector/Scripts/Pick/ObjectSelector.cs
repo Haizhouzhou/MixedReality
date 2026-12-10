@@ -40,18 +40,18 @@ namespace TwinInspector
         {
             app=application;
             if(!app.Config.ObjectPickEnabled)return;
-            try{models=await SamModels.VerifyAsync(TwinPaths.ModelsRoot(app.Config));if(this)SamAvailable=true;}
+            try{models=await SamModels.LoadAsync();if(this)SamAvailable=true;}
             catch(Exception error){DevLog.Write("Select object without SAM: "+error.Message);}
         }
 
         /// <summary>Start waiting for a pinch on an object. The panel stays open (it sits beside the view) so Cancel is at hand.</summary>
         // The state changes before the volume refresh: in Review, ShowSelected keeps the pending result, so Redraw left the
         // previous object lit until the next pinch.
-        public void Begin(){if(Current==State.Processing)return;if(app.Style&&app.Style.Mode==ViewMode.Overlay){app.UI?.Notify(L.Get("toast.selectNeedsMode"));return;}pendingRegion=null;CanRecognizeLive=false;ClearReality();app.Placer.Active=false;Set(State.Waiting);app.Volume?.ShowSelected();if(SamAvailable&&RealityAvailable)_=WarmUp();}
+        public void Begin(){if(Current==State.Processing)return;pendingRegion=null;CanRecognizeLive=false;ClearReality();app.Placer.Active=false;Set(State.Waiting);app.Volume?.ShowSelected();if(SamAvailable&&RealityAvailable)_=WarmUp();}
         /// <summary>Loads the SAM workers a frame after Select opens, so their one-time stall comes before pointing, not on the first pinch.</summary>
         async System.Threading.Tasks.Task WarmUp()
         {
-            try{await Awaitable.NextFrameAsync(destroyCancellationToken);runner??=new SamRunner(models,TwinPaths.ModelsRoot(app.Config));runner.Load();}
+            try{await Awaitable.NextFrameAsync(destroyCancellationToken);runner??=new SamRunner(models,TwinPaths.ModelsRoot);runner.Load();}
             catch(OperationCanceledException){}
             catch(Exception error){DevLog.Write("SAM warm-up: "+error.Message);}
         }
@@ -93,7 +93,9 @@ namespace TwinInspector
                         await Show(known.Value.request,known.Value.result,source,token);
                         outcome="selected";return;
                     }
-                    if(offlineLabelled){source="sam-offline";outcome="point";ReviewPoint();CanRecognizeLive=true;Changed?.Invoke();return;}
+                    // A labelled twin whose labels miss this spot: with MobileSAM, run it now in the same pinch (as on a twin
+                    // without labels); without it, offer the point and Detect live as two steps.
+                    if(offlineLabelled&&!SamAvailable){source="sam-offline";outcome="point";ReviewPoint();CanRecognizeLive=true;Changed?.Invoke();return;}
                 }
                 using var capture=new TwinCapture(eye,Quaternion.LookRotation(tapPoint-eye,Vector3.up),app.Viewer.fieldOfView);
                 var worldToClip=capture.WorldToClip;
@@ -103,7 +105,7 @@ namespace TwinInspector
                 if(SamAvailable)
                 {
                     var pixels=await capture.ReadAsync(token,()=>app.Style.SetCaptureVisible(true),()=>app.Style.SetCaptureVisible(false));var sam=Stopwatch.StartNew();
-                    runner??=new SamRunner(models,TwinPaths.ModelsRoot(app.Config));
+                    runner??=new SamRunner(models,TwinPaths.ModelsRoot);
                     mask=await runner.RunAsync(pixels,prompt,app.Config.ObjectPickFramesBudgetMs,token);
                     samMs=sam.Elapsed.TotalMilliseconds;
                     window=ObjectSelection.Grow(MaskBounds(mask),.08f,1024);

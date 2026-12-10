@@ -40,8 +40,8 @@ namespace TwinInspector
         const int SceneMask=1<<9;
 
         bool RealityAvailable=>app.Style.Mode==ViewMode.Passthrough&&app.SceneSource!=null;
-        /// <summary>Select draws its own ray and dot (Reality mode on the scene mesh, Twin mode on the twin), so SwissReticle stays off.</summary>
-        public bool DrawsPointer=>app&&app.Style&&(RealityAvailable||app.Style.Mode==ViewMode.Twin);
+        /// <summary>Select draws its own ray and dot (Reality mode on the scene mesh, Twin and Overlay on the twin), so SwissReticle stays off.</summary>
+        public bool DrawsPointer=>app&&app.Style&&(RealityAvailable||app.Style.Mode!=ViewMode.Passthrough);
 
         /// <summary>The line CenterHint shows in the middle of the view (a string key), or null. Waiting: the room or the spot
         /// under the ray is still being scanned (no scene mesh there yet; Dec 2: "nothing to select here" read as final).
@@ -76,14 +76,14 @@ namespace TwinInspector
         {
             // Also while a pinch is being processed: the ray and dot keep following the hand (a pinch then does nothing), so the
             // seconds SAM takes no longer look like a frozen pointer (Dec 3).
-            bool reality=RealityAvailable, twin=!reality&&app.Style.Mode==ViewMode.Twin;
+            bool reality=RealityAvailable, twin=!reality&&app.Style.Mode!=ViewMode.Passthrough;
             bool selecting=reality?Current==State.Waiting||Current==State.Processing&&RealityMode:twin&&(Current==State.Waiting||Current==State.Processing&&!RealityMode);
             bool active=selecting&&app.Input.Valid&&!app.Input.OverUI;
             PointerValid=false;
             if(active&&reality&&Physics.Raycast(app.Input.Aim,out var hit,8,SceneMask,QueryTriggerInteraction.Ignore)){PointerValid=true;PointerPoint=hit.point;}
             if(active&&twin&&app.Input.HasBuildingHit){PointerValid=true;PointerPoint=app.Input.BuildingHit.point;}
             EnsurePointerVisuals();
-            pointerLine.enabled=active;pointerDot.gameObject.SetActive(active&&PointerValid);
+            pointerLine.enabled=false;pointerDot.gameObject.SetActive(active&&PointerValid); // the hand line (InputRouter) draws the ray itself
             if(twin&&selecting)LogTwinPointer(active);
             if(!active)return;
             var start=app.Input.Aim.origin;var end=PointerValid?PointerPoint:app.Input.Aim.GetPoint(1.5f);
@@ -382,7 +382,7 @@ namespace TwinInspector
         {
             var empty=(new HashSet<Vector3Int>(),floorY,walls??new List<Plane>(),0);
             var pixels=view.Pixels;var from=view.Eye;
-            runner??=new SamRunner(models,TwinPaths.ModelsRoot(app.Config));
+            runner??=new SamRunner(models,TwinPaths.ModelsRoot);
             runner.PreferSmallest=known==null; // a box prompt already outlines the whole object
             float[] mask;
             if(known==null){if(!view.Project(target,out var prompt,out _))return empty;mask=await runner.RunAsync(pixels,prompt,app.Config.ObjectPickFramesBudgetMs,token);}

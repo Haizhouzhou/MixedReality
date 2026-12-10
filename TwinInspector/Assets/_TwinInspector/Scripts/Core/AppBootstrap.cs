@@ -48,6 +48,8 @@ namespace TwinInspector
         /// <summary>Auto compare's change candidates (list, markers, confirm, dismiss).</summary>
         public ChangeCandidates Changes { get; private set; }
         public ScanCompare Compare { get; private set; }
+        /// <summary>Two floor marks that restore the demo alignment when anchors fail (operator only).</summary>
+        public LandmarkRestore Landmarks { get; private set; }
         public XROrigin Origin => origin;
         public DesignTokens Tokens { get; private set; }
         public TwinRoot Root { get; private set; }
@@ -73,6 +75,8 @@ namespace TwinInspector
 
         void Awake()
         {
+            // First line of every session, so a log always says which build produced it.
+            DevLog.Write($"TwinInspector {Application.version} on {SystemInfo.deviceModel}");
             Instance = this;
             if(!settings) settings=Resources.Load<Settings>("Settings");
             Physics.queriesHitBackfaces=true;
@@ -126,6 +130,9 @@ namespace TwinInspector
                 if (!Tokens) throw new Exception("Design resources are missing");
                 CjkFonts.Install(Tokens);
                 Spaces ??= await SpaceCatalog.LoadAsync(lifetime.Token);
+                bool demo = DemoPreferences.Active;
+                // Demo day: the stand's space opens without asking, so the operator never sees the classic start pages.
+                if (Space == null && demo) Space = Spaces.Default(DemoPreferences.Space, s => TwinPaths.Available(settings, s));
                 if (Space == null)
                 {
                     spaceChoice = new TaskCompletionSource<TwinSpace>();
@@ -135,7 +142,7 @@ namespace TwinInspector
                 }
                 // Ask before loading anything of the space, saved alignment or not, so no model shows until the answer.
                 bool scan = false;
-                if (!Space.IsNone && settings.AutoAlignAtStart && !Application.isEditor)
+                if (!demo && !Space.IsNone && settings.AutoAlignAtStart && !Application.isEditor)
                 {
                     scanChoice = new TaskCompletionSource<bool>();
                     using (lifetime.Token.Register(() => scanChoice?.TrySetCanceled()))
@@ -178,14 +185,18 @@ namespace TwinInspector
                 Compare=gameObject.AddComponent<ScanCompare>();Compare.Initialize(this);
                 Changes=gameObject.AddComponent<ChangeCandidates>();Changes.Initialize(this);
                 gameObject.AddComponent<CandidateVisuals>().Initialize(this);
+                Landmarks=gameObject.AddComponent<LandmarkRestore>();Landmarks.Initialize(this);
                 Ready = true; Status = Space.name+(Loader.Manifest.demo ? " · built-in data" : " · Region "+Loader.Manifest.region.name+" · external data");
-                EnsureUI(); UI.Show("setup");
-                DevLog.Write("Ready: "+Status);
+                ApplyDemoServices();
+                EnsureUI();
+                DevLog.Write("Ready: "+Status+(demo?" · demo mode":""));
+                DevLog.Write("Tracking space: "+TrackingSpace.Describe());
+                if (demo && !Space.IsNone) { Style.SetMode(ViewMode.Passthrough); UI.Show("demoStart"); return; }
+                UI.Show("setup");
                 // Go scan (asked before loading) aligns from the room itself; Cancel keeps any saved alignment.
                 if (Space.IsNone) { Style.SetMode(ViewMode.Passthrough); UI.Notify(L.Get("toast.noTwinLoaded")); }
                 else if (scan && SceneSource != null)
                 { AutoAlign.BeginAutomatic(); UI.Show("auto"); UI.Notify(L.Get("toast.autoAlignAtStart")); }
-                DevLog.Write("Tracking space: "+TrackingSpace.Describe());
             }
             catch (OperationCanceledException) { }
             catch (Exception error)
@@ -226,7 +237,19 @@ namespace TwinInspector
             if(Root) Destroy(Root.gameObject);
             // Explicit nulls: callers use ?. which does not see destroyed Unity objects as null.
             Root=null; Loader=null; Anchors=null; Style=null; Manual=null; Markers=null; AutoAlign=null; Placer=null; Performance=null;
-            Probes=null; Calibration=null; Picker=null; Selector=null; Volume=null; Depth=null; Roam=null; Feedback=null; Changes=null; Compare=null; SceneSource=null; Annotations=null;
+            Probes=null; Calibration=null; Picker=null; Selector=null; Volume=null; Depth=null; Roam=null; Feedback=null; Changes=null; Compare=null; Landmarks=null; SceneSource=null; Annotations=null;
+        }
+
+        /// <summary>Switch the per-space services between the demo-day stand and the classic inspector.</summary>
+        public void ApplyDemoServices()
+        {
+            if (!Ready) return;
+            bool demo = DemoPreferences.Active;
+            Loader.LockResidentTiles = demo; // a still rater on a mat: no tile churn when the head turns
+            Style.SafetyFade = demo;          // fade the opaque 2022 view to reality when the rater steps off
+            Compare.ApplyProfile(demo, DemoPreferences.PersonFilter);
+            Compare.ShowCoverageColours = !demo;
+            Changes.NewOnly = demo && !DemoPreferences.ShowMissing;
         }
 
         /// <summary>Answer the start-up question; null or an unknown id opens the configured default space.</summary>

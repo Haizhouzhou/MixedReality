@@ -8,8 +8,9 @@ using UnityEngine.XR.Hands;
 
 namespace TwinInspector
 {
-    /// <summary>Numbered inspection pages sharing one summoned world dock with the four-cell tool strip.</summary>
-    public sealed class InspectorUI : MonoBehaviour
+    /// <summary>Numbered inspection pages sharing one summoned world dock with the four-cell tool strip. The demo-day rater UI
+    /// and the operator pages are in InspectorUI.Demo.cs.</summary>
+    public sealed partial class InspectorUI : MonoBehaviour
     {
         AppBootstrap app;
         PanelBase panel, strip;
@@ -28,6 +29,9 @@ namespace TwinInspector
         string pendingSpace;
         public string Page => page;
         public PanelBase Panel => panel;
+        /// <summary>The space directory (or its confirmation) is shown and can take input. While it is, panels are pressed with
+        /// the hand ray and a pinch whatever the saved input preference; the preference itself is not changed.</summary>
+        public bool SpaceDirectoryActive => isActiveAndEnabled && (page == "space" || page == "spaceConfirm") && panel && panel.isActiveAndEnabled && panel.Fade > .5f;
 
         public void Initialize(AppBootstrap application)
         {
@@ -37,7 +41,7 @@ namespace TwinInspector
             strip = Instantiate(app.Tokens.PanelPrefab).GetComponent<PanelBase>();
             strip.name = "Spatial tool strip"; strip.Initialize(app.Tokens,app.Viewer);
             spatialStrip=strip.gameObject.AddComponent<ToolStrip>(); spatialStrip.Initialize(app,strip);
-            spatialStrip.Dock(panel);
+            spatialStrip.Dock(panel); spatialStrip.ApplyMode();
             Subscribe(); L.Changed += LanguageChanged;
         }
         void LanguageChanged() { spatialStrip.RefreshLabels(); Render(); }
@@ -52,6 +56,7 @@ namespace TwinInspector
             app.Changes.Changed += DiffChanged;
             app.Picker.Changed += PickChanged;
             app.Selector.Changed += SelectorChanged;
+            app.Landmarks.Changed += LandmarksChanged;
             subscribed = true;
         }
         /// <summary>Drop handlers on services that are about to be destroyed; the next Show subscribes to their replacements.</summary>
@@ -65,23 +70,20 @@ namespace TwinInspector
             if (app.Changes) app.Changes.Changed -= DiffChanged;
             if (app.Picker) app.Picker.Changed -= PickChanged;
             if (app.Selector) app.Selector.Changed -= SelectorChanged;
+            if (app.Landmarks) app.Landmarks.Changed -= LandmarksChanged;
             subscribed = false; freshAnnotations.Clear(); lastDiffSignature = null;
         }
-        void AnnotationChanged() { if (page == "list" || page == "picker") Render(); }
+        void AnnotationChanged() { if (page == "list" || page == "picker" || page == "demoChanges" || page == "findings") Render(); }
         void AnnotationPlaced() { app.Placer.Active = false; if(app.Annotations.Selected!=null)freshAnnotations.Add(app.Annotations.Selected.id); Show("picker"); }
         void DiffChanged()
         {
             string signature=app.Changes.Visible+":"+app.Changes.Selected?.id+":"+app.Changes.Candidates.Count;
             foreach(var c in app.Changes.Candidates)signature+="/"+c.id;
             if(signature==lastDiffSignature)return;lastDiffSignature=signature;
-            if(page=="list"||page=="picker"||page=="display")diffRefreshPending=true;
+            if(page=="list"||page=="picker"||page=="display"||page=="demoChanges")diffRefreshPending=true;
         }
         void MarkerChanged() { if (page == "marker") Render(); }
-        void AutoAlignChanged()
-        {
-            if (app.AutoAlign.TakeAutoConfirmed()) { if (page == "auto") Show("setup"); Notify(L.Get("toast.autoAligned")); return; }
-            if (page == "auto") Render();
-        }
+        void AutoAlignChanged() { if (page == "auto") Render(); }
         void PickChanged(){if(page=="picker")Render();}
         void SelectorChanged(){if(page=="select")Render();}
         public void Notify(string message) { if (panel) panel.Notify(message); }
@@ -93,17 +95,25 @@ namespace TwinInspector
             if (!app.Ready && !(app.ChoosingSpace && (target == "space" || target == "language")) && !(app.AskingScan && target == "scanConfirm"))
                 target = app.ChoosingSpace ? "space" : app.AskingScan ? "scanConfirm" : "setup";
             if (page == "marker" && target != "marker" && app.Markers) app.Markers.Cancel();
-            if (page == "auto" && target != "auto" && app.AutoAlign) app.AutoAlign.Cancel();
+            if (page == "auto" && target != "auto" && app.AutoAlign)
+            {
+                // Leaving during review (Cancel, or any other page) puts the twin back unsaved; say so.
+                bool discarded = app.AutoAlign.State == AutoAlignState.Review;
+                app.AutoAlign.Cancel();
+                if (discarded) Notify(L.Get("toast.autoAlignDiscarded"));
+            }
             if(page=="picker"&&target!="picker"&&app.Picker)app.Picker.Cancel();
             if(page=="select"&&target!="select"&&app.Selector)app.Selector.Cancel();
             if(page=="dock"&&target!="dock")PlayerPrefs.Save();
+            LeaveDemoPage(page,target);
             page = target;
-            if(app.Roam) app.Roam.Move(Vector2.zero);
+            EnterDemoPage(target);
+            if(app.Roam) { app.Roam.Move(Vector2.zero); app.Roam.DragEnabled = target == "roam"; }
             if(app.Ready && (target=="align" || target=="nudge" || target=="height" || target=="marker" || target=="auto" || target=="forget") && app.Style.Mode!=ViewMode.Overlay) app.Style.SetMode(ViewMode.Overlay);
             if(app.Placer) app.Placer.Active=false;
-            if(spatialStrip) spatialStrip.Select((target=="mode"||target=="display"||target=="roam")?0:target=="align"||target=="nudge"||target=="height"||target=="marker"||target=="auto"||target=="forget"||target=="scanConfirm"?1:target=="annotate"||target=="picker"||target=="select"||target=="clearConfirm"||target=="compare"?2:target=="list"?3:SetupPages.Contains(target)?ToolStrip.SetupIndex:-1);
+            if(spatialStrip) spatialStrip.Select(DemoStripIndex(target) is int demoCell ? demoCell : (target=="mode"||target=="display"||target=="roam")?0:target=="align"||target=="nudge"||target=="height"||target=="marker"||target=="auto"||target=="forget"||target=="scanConfirm"?1:target=="annotate"||target=="picker"||target=="select"||target=="clearConfirm"||target=="compare"?2:target=="list"?3:SetupPages.Contains(target)?ToolStrip.SetupIndex:-1);
             if (app.Manual) app.Manual.SetActive(target == "align" || target == "nudge" || target == "height");
-            if (app.Performance) app.Performance.Visible = target == "diagnostics" || target == "performance";
+            if (app.Performance) app.Performance.Visible = target == "diagnostics" || target == "performance" || target == "operator";
             if(spatialStrip) spatialStrip.Reveal();
             panel.gameObject.SetActive(true); Render();
         }
@@ -156,7 +166,7 @@ namespace TwinInspector
                 case "space": SpacePage(); break;
                 case "spaceConfirm": SpaceConfirmPage(); break;
                 case "dock": DockPage(); break;
-                default: SetupPage(); break;
+                default: if (!DemoPage(page)) SetupPage(); break;
             }
             // Each page is rebuilt from scratch on every change; log the slow ones, which show as a stutter after a press.
             double ms=(System.Diagnostics.Stopwatch.GetTimestamp()-started)*1000.0/System.Diagnostics.Stopwatch.Frequency;
@@ -176,15 +186,18 @@ namespace TwinInspector
         }
         void SetupPage()
         {
-            panel.Header(L.Get("page.setup.label"),L.Get("page.setup.heading"),L.Get("meta.version"));
+            panel.Header(L.Get("page.setup.label"),L.Get("page.setup.heading"),"v"+Application.version);
             panel.Text(app.DisplayStatus+(app.Ready ? "\n"+L.Get(app.Anchors.Status) : ""),24,104,432,56);
             if (!app.Ready)
             { if (!app.Starting) panel.Button(L.Get("button.retrySetup"),24,184,432,() => Run(app.InitializeAsync)); return; }
             panel.Button(L.Format("button.space0",app.Space.name),24,168,208,() => Show("space"));
             panel.Button(L.Get("button.preferences"),248,168,208,() => Show("preferences"));
-            panel.Button(L.Get("button.guide"),24,248,144,() => Show("guide"));
-            panel.Button(L.Get("button.diagnostics"),168,248,144,() => Show("diagnostics"));
-            panel.Button(L.Get("button.close"),312,248,144,() => { panel.gameObject.SetActive(false); if(spatialStrip) spatialStrip.Select(-1); });
+            // Four buttons sized to their longest translation (tools/check_text_fit.py).
+            panel.Button(L.Get("button.guide"),24,248,100,() => Show("guide"));
+            panel.Button(L.Get("button.diagnostics"),124,248,120,() => Show("diagnostics"));
+            // Back to the rater UI with a press and a confirmation (the 2 s hold on the gear still opens the operator page).
+            panel.Button(L.Get("uiSwitch.raterShort"),244,248,108,() => AskUiSwitch("setup"));
+            panel.Button(L.Get("button.close"),352,248,104,() => { panel.gameObject.SetActive(false); if(spatialStrip) spatialStrip.Select(-1); });
         }
         void ViewPage()
         {
@@ -292,21 +305,21 @@ namespace TwinInspector
             switch(auto.State)
             {
                 case AutoAlignState.Scanning:
-                    panel.Button(L.Get("button.cancel"),24,248,144,() => Show("align"));
+                    panel.Button(L.Get("button.cancel"),24,248,144,() => Show(AlignBack));
                     panel.Button(L.Get("button.resetScan"),168,248,144,() => { auto.ResetScan(); Notify(L.Get("toast.scanReset")); });
                     var match=panel.Button(L.Get("button.alignNow"),312,248,144,auto.Match,true); match.interactable=auto.CanMatch;
                     break;
                 case AutoAlignState.Review:
                     panel.Button(L.Get("button.rescan"),24,248,144,() => auto.Begin(false));
-                    panel.Button(L.Get("button.cancel"),168,248,144,() => Show("align"));
-                    panel.Button(L.Get("button.confirm"),312,248,144,() => Run(auto.ConfirmAsync,() => { Show("setup"); Notify(L.Get(app.Anchors.Status)); }),true);
+                    panel.Button(L.Get("button.cancel"),168,248,144,() => Show(AlignBack));
+                    panel.Button(L.Get("button.confirm"),312,248,144,() => Run(auto.ConfirmAsync,() => { Show(AlignDone); Notify(L.Get(app.Anchors.Status)); }),true);
                     break;
                 case AutoAlignState.Failed:
-                    panel.Button(L.Get("button.back"),24,248,208,() => Show("align"));
+                    panel.Button(L.Get("button.back"),24,248,208,() => Show(AlignBack));
                     panel.Button(L.Get("button.rescan"),248,248,208,() => auto.Begin(false),true);
                     break;
                 default:
-                    panel.Button(L.Get("button.cancel"),24,248,432,() => Show("align"));
+                    panel.Button(L.Get("button.cancel"),24,248,432,() => Show(AlignBack));
                     break;
             }
         }
@@ -360,11 +373,9 @@ namespace TwinInspector
         {
             panel.Header(L.Get("page.annotate.label"),L.Get("page.annotate.heading"));
             // One entry: a pinch selects the object there, or marks the point when there is none (Mark a surface, Nov 30).
-            // Only in Reality (scene mesh) or Twin (model) alone: in Overlay both show and it is unclear which one a pinch selects.
-            // There the button says so and opens the view modes instead.
-            if(app.Style.Mode==ViewMode.Overlay)
-                panel.Button(L.Get("button.selectNeedsMode"),24,104,432,()=>{Show("mode");Notify(L.Get("toast.selectNeedsMode"));});
-            else panel.Button(L.Get("button.selectObject"),24,104,432,()=>{Show("select");app.Selector.Begin();},true);
+            // Reality mode selects in the scanned room; Twin and Overlay select on the twin, which Overlay keeps in view
+            // together with the room.
+            panel.Button(L.Get("button.selectObject"),24,104,432,()=>{Show("select");app.Selector.Begin();},true);
             panel.Button(L.Get(app.Compare.Enabled?"button.autoCompareOn":"button.autoCompareOff"),24,168,432,()=>Show("compare"),app.Compare.Enabled);
             panel.Text(L.Get("text.compareHint"),24,224,432,20,DesignTokens.Label);
             panel.Button(L.Get("button.list"),24,248,144,()=>Show("list"));
@@ -559,7 +570,7 @@ namespace TwinInspector
             panel.Button(L.Format("button.antialias0",RuntimeTuning.Samples),312,160,144,()=>Cycle(RuntimeTuning.Msaa,RuntimeTuning.MsaaSamples.Length));
             panel.Button(L.Format("button.refresh0",RuntimeTuning.RefreshRate.ToString("F0",System.Globalization.CultureInfo.InvariantCulture)),24,248,144,()=>Cycle(RuntimeTuning.Refresh,RuntimeTuning.RefreshRates.Length));
             panel.Button(L.Get("button.reset"),168,248,144,()=>{RuntimeTuning.Reset();Render();});
-            panel.Button(L.Get("button.back"),312,248,144,() => Show("diagnostics"));
+            panel.Button(L.Get("button.back"),312,248,144,() => Show(DemoActive?"operatorSetup":"diagnostics"));
         }
         string DiagnosticsReadout=>app.Performance.Readout+(string.IsNullOrEmpty(app.Probes.Status)?"":"\n"+app.Probes.Status)+(app.Calibration==null||string.IsNullOrEmpty(app.Calibration.Status)?"":"\n"+app.Calibration.Status);
         void LanguagePage()
@@ -631,6 +642,8 @@ namespace TwinInspector
             }
             if(app.Ready&&!guideConsidered&&page=="setup") {guideConsidered=true;if(!InteractionPreferences.GuideSeen)Show("guide");}
             if(Keyboard.current?.f1Key.wasPressedThisFrame==true) Summon();
+            if(Keyboard.current?.f12Key.wasPressedThisFrame==true) Show("operator"); // Editor and keyboard: the operator page
+            DemoUpdate();
             if(app.Ready && Application.isEditor)
             {
                 if(Keyboard.current?.f2Key.wasPressedThisFrame==true) { app.Markers.SimulateFirst(); Show("marker"); }
@@ -644,6 +657,7 @@ namespace TwinInspector
                 if(liveText && page=="auto") liveText.text=AutoAlignReadout;
                 if(liveText && page=="compare") liveText.text=CompareReadout;
                 if(liveText && (page=="diagnostics" || page=="performance")) liveText.text=DiagnosticsReadout;
+                DemoRefresh();
             }
         }
         void OnDestroy()
@@ -651,7 +665,7 @@ namespace TwinInspector
             L.Changed -= LanguageChanged;
             if(app&&app.Changes)app.Changes.Changed-=DiffChanged;
             if(app&&app.Picker)app.Picker.Changed-=PickChanged;
-            if(subscribed && app) { if(app.Annotations!=null) app.Annotations.Changed-=AnnotationChanged; if(app.Placer) { app.Placer.Placed-=AnnotationPlaced; app.Placer.Feedback-=Notify; } if(app.Markers) app.Markers.Changed-=MarkerChanged; if(app.AutoAlign) app.AutoAlign.Changed-=AutoAlignChanged; }
+            if(subscribed && app) { if(app.Annotations!=null) app.Annotations.Changed-=AnnotationChanged; if(app.Placer) { app.Placer.Placed-=AnnotationPlaced; app.Placer.Feedback-=Notify; } if(app.Markers) app.Markers.Changed-=MarkerChanged; if(app.AutoAlign) app.AutoAlign.Changed-=AutoAlignChanged; if(app.Selector) app.Selector.Changed-=SelectorChanged; if(app.Landmarks) app.Landmarks.Changed-=LandmarksChanged; }
             if(panel) Destroy(panel.gameObject); if(strip) Destroy(strip.gameObject);
         }
     }

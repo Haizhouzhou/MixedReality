@@ -20,7 +20,11 @@ namespace TwinInspector
         public static string RepositoryPath(string path) => Path.IsPathRooted(path) ? path : Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", path));
         /// <summary>Packaged in the app, or transferred to this device (or the workstation in the Editor); other spaces are offered greyed out.</summary>
         public static bool Available(Settings settings, TwinSpace space) => space.packaged || File.Exists(Path.Combine(ExternalRoot(space), "manifest.json")) || ManifestScan(EditorRoot(settings, space)) == space.scan;
-        public static string ModelsRoot(Settings settings) => Application.isEditor ? RepositoryPath(settings.EditorModelsPath) : Path.Combine(Application.persistentDataPath, "models");
+        /// <summary>StreamingAssets folder holding the MobileSAM models and their manifest, packaged in the APK.</summary>
+        public static string BundledModelsRoot => Application.streamingAssetsPath + "/sam";
+        /// <summary>Where SAM loads its models from: the packaged folder itself in the Editor. On Android, packaged files sit inside
+        /// the APK and the model loader needs a file path, so the app keeps a copy in its storage (see <see cref="SamModels.LoadAsync"/>).</summary>
+        public static string ModelsRoot => Application.isEditor ? BundledModelsRoot : Path.Combine(Application.persistentDataPath, "models");
         public static string Resolve(Settings settings, TwinSpace space)
         {
             var editor = EditorRoot(settings, space);
@@ -73,6 +77,26 @@ namespace TwinInspector
                 await Task.Yield();
             }
             return request.result == UnityWebRequest.Result.Success ? request.downloadHandler.data : null;
+        }
+
+        /// <summary>Copies a data file (packaged or local) to a file path. It is written beside the target first, so a copy that
+        /// is cut off never takes the target's place.</summary>
+        public static async Task CopyToFileAsync(string root, string relative, string destination, CancellationToken token)
+        {
+            var pending = destination + ".pending";
+            using (var request = new UnityWebRequest(Url(root, relative), UnityWebRequest.kHttpVerbGET, new DownloadHandlerFile(pending) { removeFileOnAbort = true }, null))
+            {
+                request.timeout = 120;
+                var operation = request.SendWebRequest();
+                while (!operation.isDone)
+                {
+                    if (token.IsCancellationRequested) { request.Abort(); token.ThrowIfCancellationRequested(); }
+                    await Task.Yield();
+                }
+                if (request.result != UnityWebRequest.Result.Success) throw new IOException(request.error + ": " + relative);
+            }
+            if (File.Exists(destination)) File.Delete(destination);
+            File.Move(pending, destination);
         }
 
         public static string SaveFile(string category, string scan, string extension = ".json")

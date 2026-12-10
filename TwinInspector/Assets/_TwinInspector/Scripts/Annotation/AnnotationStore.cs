@@ -45,6 +45,12 @@ namespace TwinInspector
         public void Clear() { document.items.Clear(); Selected = null; Save(); }
         public void DeleteSelected()
         { if (Selected == null) return; document.items.Remove(Selected); Selected = null; Save(); }
+        /// <summary>Deletes one annotation by id (Undo right after saving, Delete on its marker). Its number is not given out again.</summary>
+        public bool Remove(string id)
+        {
+            var item = document.items.Find(x => x.id == id); if (item == null) return false;
+            document.items.Remove(item); if (Selected == item) Selected = null; Save(); return true;
+        }
         public AnnotationDocument Snapshot()
         {
             return Newtonsoft.Json.JsonConvert.DeserializeObject<AnnotationDocument>(Newtonsoft.Json.JsonConvert.SerializeObject(document));

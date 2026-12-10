@@ -11,6 +11,11 @@ namespace TwinInspector
         [SerializeField] string editorDataPath = "work/twin";
         // Space opened when the start-up choice is skipped.
         [SerializeField] string defaultSpace = "HG_MainHall";
+        // Demo day (v1.14.0): start in the four-control rater UI, in this space, without the space and scan questions. The
+        // operator page switches to the Classic UI or another space; those choices are kept (DemoPreferences).
+        // HG_E3_Hall is Foyer EO Nord, the demo venue around the E3 lecture hall.
+        [SerializeField] bool demoMode = true;
+        [SerializeField] string demoSpace = "HG_E3_Hall";
         [SerializeField] float[] lodDistances = { 12, 30, 80 };
         [SerializeField] int maxTriangles = 1200000;
         [SerializeField] int loadConcurrency = 2;
@@ -45,7 +50,6 @@ namespace TwinInspector
         // Experimental until cold-start dispatch satisfies the frame budget on the target device.
         [SerializeField] bool objectPickEnabled = false;
         [SerializeField] float objectPickFramesBudgetMs = 4;
-        [SerializeField] string editorModelsPath = "tools/sam/models";
         public bool DiffEnabled => diffEnabled;
         public bool AutoAlignAtStart => autoAlignAtStart;
         public float DiffDistanceMax => Mathf.Max(.001f, diffDistanceMax);
@@ -82,9 +86,10 @@ namespace TwinInspector
         public int CompareTwinLod => Mathf.Clamp(compareTwinLod, 0, 2);
         public bool ObjectPickEnabled => objectPickEnabled;
         public float ObjectPickFramesBudgetMs => objectPickFramesBudgetMs;
-        public string EditorModelsPath => editorModelsPath;
         public string EditorDataPath => editorDataPath;
         public string DefaultSpace => defaultSpace;
+        public bool DemoMode => demoMode;
+        public string DemoSpace => demoSpace;
         public float[] LodDistances => lodDistances;
         public int MaxTriangles => maxTriangles;
         public int LoadConcurrency => loadConcurrency;

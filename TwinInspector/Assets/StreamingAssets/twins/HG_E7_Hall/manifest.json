@@ -1,0 +1,2552 @@
+{
+  "schema": "twin-manifest/1",
+  "scan": "navvis_2022-02-06_12.55.11",
+  "source": {
+    "mesh": "raw/HGE/sessions/navvis_2022-02-06_12.55.11/proc/meshes/mesh.ply",
+    "sha256_header": "cc8b721ea4b24886ca4b85b076ecebe31972c56f766596dc1aa01bc6176d7f7e",
+    "sha256_alignment": "7e7fd8c64526cd0d70dd62d99b21ffdd3846b8cf8badc207d4ee0b95ecb2c8fe",
+    "bytes": 9900662646
+  },
+  "frame": {
+    "up": "z",
+    "units": "m",
+    "alignment": "pose_graph_optimized",
+    "gltf_axis_convention": "twin(x,y,z)-origin -> gltf(x,z,-y); glTFast reflects X; Unity adapter yaw=180deg -> local(x,z,y); inverse local(x,z,y)+origin"
+  },
+  "origin_world": [
+    40.0,
+    30.0,
+    0.0
+  ],
+  "datum_z": -0.38,
+  "region": {
+    "name": "E7 Hall",
+    "min": [
+      16.0,
+      16.0,
+      -1.0
+    ],
+    "max": [
+      69.0,
+      52.0,
+      8.0
+    ]
+  },
+  "chunk_size_m": 10,
+  "lods": [
+    {
+      "level": 0,
+      "max_distance_m": 12
+    },
+    {
+      "level": 1,
+      "max_distance_m": 30
+    },
+    {
+      "level": 2,
+      "max_distance_m": 80
+    }
+  ],
+  "tiles": [
+    {
+      "id": "x1_y1",
+      "min": [
+        15.972823143005371,
+        15.990457534790039,
+        -0.10041434317827225
+      ],
+      "max": [
+        20.01709747314453,
+        20.045869827270508,
+        6.736596584320068
+      ],
+      "files": {
+        "0": "tiles/x1_y1/lod0.glb",
+        "1": "tiles/x1_y1/lod1.glb",
+        "2": "tiles/x1_y1/lod2.glb"
+      },
+      "triangles": {
+        "0": 15392,
+        "1": 5722,
+        "2": 5661
+      },
+      "bytes": {
+        "0": 344376,
+        "1": 151020,
+        "2": 149808
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            15.990605354309082,
+            15.990457534790039,
+            -0.10041434317827225
+          ],
+          "max": [
+            20.01709747314453,
+            20.045869827270508,
+            6.734781742095947
+          ]
+        },
+        "1": {
+          "min": [
+            15.990605354309082,
+            15.990457534790039,
+            -0.10041434317827225
+          ],
+          "max": [
+            20.01709747314453,
+            20.045869827270508,
+            6.749763488769531
+          ]
+        },
+        "2": {
+          "min": [
+            15.990605354309082,
+            15.990457534790039,
+            -0.10041434317827225
+          ],
+          "max": [
+            20.01709747314453,
+            20.045869827270508,
+            6.749763488769531
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 15392,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 15395,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 5722,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 3848,
+          "preserved_fragment_excess": 1874
+        },
+        "2": {
+          "triangles": 5661,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 923,
+          "preserved_fragment_excess": 4738
+        }
+      }
+    },
+    {
+      "id": "x1_y2",
+      "min": [
+        15.86948013305664,
+        19.870635986328125,
+        -1.4690470695495605
+      ],
+      "max": [
+        20.289443969726562,
+        30.028141021728516,
+        8.138321876525879
+      ],
+      "files": {
+        "0": "tiles/x1_y2/lod0.glb",
+        "1": "tiles/x1_y2/lod1.glb",
+        "2": "tiles/x1_y2/lod2.glb"
+      },
+      "triangles": {
+        "0": 7422,
+        "1": 5295,
+        "2": 5251
+      },
+      "bytes": {
+        "0": 179008,
+        "1": 136476,
+        "2": 135612
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            15.86948013305664,
+            19.870635986328125,
+            -1.4690470695495605
+          ],
+          "max": [
+            20.289443969726562,
+            30.028141021728516,
+            8.138321876525879
+          ]
+        },
+        "1": {
+          "min": [
+            15.86948013305664,
+            19.870635986328125,
+            -1.4690470695495605
+          ],
+          "max": [
+            20.289443969726562,
+            30.028141021728516,
+            8.138321876525879
+          ]
+        },
+        "2": {
+          "min": [
+            15.86948013305664,
+            19.870635986328125,
+            -1.4690470695495605
+          ],
+          "max": [
+            20.289443969726562,
+            30.028141021728516,
+            8.138321876525879
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 7422,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 7426,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 5295,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1856,
+          "preserved_fragment_excess": 3439
+        },
+        "2": {
+          "triangles": 5251,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 445,
+          "preserved_fragment_excess": 4806
+        }
+      }
+    },
+    {
+      "id": "x1_y3",
+      "min": [
+        15.566712379455566,
+        29.966903686523438,
+        -1.1201568841934204
+      ],
+      "max": [
+        20.23513412475586,
+        40.08005142211914,
+        6.84792947769165
+      ],
+      "files": {
+        "0": "tiles/x1_y3/lod0.glb",
+        "1": "tiles/x1_y3/lod1.glb",
+        "2": "tiles/x1_y3/lod2.glb"
+      },
+      "triangles": {
+        "0": 4187,
+        "1": 4168,
+        "2": 4164
+      },
+      "bytes": {
+        "0": 106744,
+        "1": 106372,
+        "2": 106292
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            15.566712379455566,
+            29.966903686523438,
+            -1.1201568841934204
+          ],
+          "max": [
+            20.23513412475586,
+            40.08005142211914,
+            6.84792947769165
+          ]
+        },
+        "1": {
+          "min": [
+            15.566712379455566,
+            29.966903686523438,
+            -1.1201568841934204
+          ],
+          "max": [
+            20.23513412475586,
+            40.08005142211914,
+            6.84792947769165
+          ]
+        },
+        "2": {
+          "min": [
+            15.566712379455566,
+            29.966903686523438,
+            -1.1201568841934204
+          ],
+          "max": [
+            20.23513412475586,
+            40.08005142211914,
+            6.84792947769165
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 4187,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 3335,
+          "preserved_fragment_excess": 852
+        },
+        "1": {
+          "triangles": 4168,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 833,
+          "preserved_fragment_excess": 3335
+        },
+        "2": {
+          "triangles": 4164,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 200,
+          "preserved_fragment_excess": 3964
+        }
+      }
+    },
+    {
+      "id": "x1_y4",
+      "min": [
+        15.60481071472168,
+        39.73637771606445,
+        -1.0951353311538696
+      ],
+      "max": [
+        20.2868595123291,
+        50.1298828125,
+        6.701661109924316
+      ],
+      "files": {
+        "0": "tiles/x1_y4/lod0.glb",
+        "1": "tiles/x1_y4/lod1.glb",
+        "2": "tiles/x1_y4/lod2.glb"
+      },
+      "triangles": {
+        "0": 2415,
+        "1": 2409,
+        "2": 2409
+      },
+      "bytes": {
+        "0": 63808,
+        "1": 63688,
+        "2": 63688
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            15.60481071472168,
+            39.73637771606445,
+            -1.0951353311538696
+          ],
+          "max": [
+            20.2868595123291,
+            50.1298828125,
+            6.701661109924316
+          ]
+        },
+        "1": {
+          "min": [
+            15.60481071472168,
+            39.73637771606445,
+            -1.0951353311538696
+          ],
+          "max": [
+            20.2868595123291,
+            50.1298828125,
+            6.701661109924316
+          ]
+        },
+        "2": {
+          "min": [
+            15.60481071472168,
+            39.73637771606445,
+            -1.0951353311538696
+          ],
+          "max": [
+            20.2868595123291,
+            50.1298828125,
+            6.701661109924316
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 2415,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 2234,
+          "preserved_fragment_excess": 181
+        },
+        "1": {
+          "triangles": 2409,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 558,
+          "preserved_fragment_excess": 1851
+        },
+        "2": {
+          "triangles": 2409,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 134,
+          "preserved_fragment_excess": 2275
+        }
+      }
+    },
+    {
+      "id": "x1_y5",
+      "min": [
+        19.66533851623535,
+        49.86077117919922,
+        -1.1625913381576538
+      ],
+      "max": [
+        19.97418212890625,
+        51.699424743652344,
+        0.8887359499931335
+      ],
+      "files": {
+        "0": "tiles/x1_y5/lod0.glb",
+        "1": "tiles/x1_y5/lod1.glb",
+        "2": "tiles/x1_y5/lod2.glb"
+      },
+      "triangles": {
+        "0": 87,
+        "1": 87,
+        "2": 87
+      },
+      "bytes": {
+        "0": 3340,
+        "1": 3340,
+        "2": 3340
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            19.682052612304688,
+            49.86077117919922,
+            -1.1625913381576538
+          ],
+          "max": [
+            19.97418212890625,
+            51.699424743652344,
+            0.8887359499931335
+          ]
+        },
+        "1": {
+          "min": [
+            19.682052612304688,
+            49.86077117919922,
+            -1.1625913381576538
+          ],
+          "max": [
+            19.97418212890625,
+            51.699424743652344,
+            0.8887359499931335
+          ]
+        },
+        "2": {
+          "min": [
+            19.682052612304688,
+            49.86077117919922,
+            -1.1625913381576538
+          ],
+          "max": [
+            19.97418212890625,
+            51.699424743652344,
+            0.8887359499931335
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 87,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 14,
+          "preserved_fragment_excess": 73
+        },
+        "1": {
+          "triangles": 87,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 64,
+          "preserved_fragment_excess": 23
+        },
+        "2": {
+          "triangles": 87,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 64,
+          "preserved_fragment_excess": 23
+        }
+      }
+    },
+    {
+      "id": "x2_y1",
+      "min": [
+        19.97811508178711,
+        15.984929084777832,
+        -0.21567827463150024
+      ],
+      "max": [
+        30.235553741455078,
+        20.1859188079834,
+        6.8188886642456055
+      ],
+      "files": {
+        "0": "tiles/x2_y1/lod0.glb",
+        "1": "tiles/x2_y1/lod1.glb",
+        "2": "tiles/x2_y1/lod2.glb"
+      },
+      "triangles": {
+        "0": 33623,
+        "1": 22555,
+        "2": 22353
+      },
+      "bytes": {
+        "0": 776912,
+        "1": 555904,
+        "2": 551928
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            19.97811508178711,
+            15.984929084777832,
+            -0.1712152361869812
+          ],
+          "max": [
+            30.235553741455078,
+            20.1859188079834,
+            6.8188886642456055
+          ]
+        },
+        "1": {
+          "min": [
+            19.97811508178711,
+            15.984929084777832,
+            -0.1712152361869812
+          ],
+          "max": [
+            30.235553741455078,
+            20.1859188079834,
+            6.8188886642456055
+          ]
+        },
+        "2": {
+          "min": [
+            19.97811508178711,
+            15.984929084777832,
+            -0.1712152361869812
+          ],
+          "max": [
+            30.235553741455078,
+            20.1859188079834,
+            6.8188886642456055
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 33623,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 33661,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 22555,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 8415,
+          "preserved_fragment_excess": 14140
+        },
+        "2": {
+          "triangles": 22353,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 2019,
+          "preserved_fragment_excess": 20334
+        }
+      }
+    },
+    {
+      "id": "x2_y2",
+      "min": [
+        19.603700637817383,
+        19.87724494934082,
+        -1.1513224840164185
+      ],
+      "max": [
+        30.259862899780273,
+        30.252561569213867,
+        8.256903648376465
+      ],
+      "files": {
+        "0": "tiles/x2_y2/lod0.glb",
+        "1": "tiles/x2_y2/lod1.glb",
+        "2": "tiles/x2_y2/lod2.glb"
+      },
+      "triangles": {
+        "0": 51274,
+        "1": 45157,
+        "2": 44838
+      },
+      "bytes": {
+        "0": 1188472,
+        "1": 1066892,
+        "2": 1060744
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            19.603700637817383,
+            19.87724494934082,
+            -1.1513224840164185
+          ],
+          "max": [
+            30.259862899780273,
+            30.252561569213867,
+            8.256903648376465
+          ]
+        },
+        "1": {
+          "min": [
+            19.603700637817383,
+            19.87724494934082,
+            -1.1513224840164185
+          ],
+          "max": [
+            30.259862899780273,
+            30.252561569213867,
+            8.256903648376465
+          ]
+        },
+        "2": {
+          "min": [
+            19.603700637817383,
+            19.87724494934082,
+            -1.1513224840164185
+          ],
+          "max": [
+            30.259862899780273,
+            30.252561569213867,
+            8.256903648376465
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 51274,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 51577,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 45157,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 12894,
+          "preserved_fragment_excess": 32263
+        },
+        "2": {
+          "triangles": 44838,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 3094,
+          "preserved_fragment_excess": 41744
+        }
+      }
+    },
+    {
+      "id": "x2_y3",
+      "min": [
+        19.699552536010742,
+        29.630611419677734,
+        -1.19228994846344
+      ],
+      "max": [
+        30.134248733520508,
+        40.065425872802734,
+        8.037667274475098
+      ],
+      "files": {
+        "0": "tiles/x2_y3/lod0.glb",
+        "1": "tiles/x2_y3/lod1.glb",
+        "2": "tiles/x2_y3/lod2.glb"
+      },
+      "triangles": {
+        "0": 27120,
+        "1": 15810,
+        "2": 15659
+      },
+      "bytes": {
+        "0": 623980,
+        "1": 398020,
+        "2": 395088
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            19.699552536010742,
+            29.630611419677734,
+            -1.19228994846344
+          ],
+          "max": [
+            30.134248733520508,
+            40.065425872802734,
+            8.037667274475098
+          ]
+        },
+        "1": {
+          "min": [
+            19.699552536010742,
+            29.630611419677734,
+            -1.19228994846344
+          ],
+          "max": [
+            30.134248733520508,
+            40.065425872802734,
+            8.037667274475098
+          ]
+        },
+        "2": {
+          "min": [
+            19.699552536010742,
+            29.630611419677734,
+            -1.19228994846344
+          ],
+          "max": [
+            30.134248733520508,
+            40.065425872802734,
+            8.037667274475098
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 27120,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 27144,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 15810,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 6786,
+          "preserved_fragment_excess": 9024
+        },
+        "2": {
+          "triangles": 15659,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1628,
+          "preserved_fragment_excess": 14031
+        }
+      }
+    },
+    {
+      "id": "x2_y4",
+      "min": [
+        19.83060646057129,
+        39.798118591308594,
+        -1.1669421195983887
+      ],
+      "max": [
+        30.119760513305664,
+        50.161033630371094,
+        8.258627891540527
+      ],
+      "files": {
+        "0": "tiles/x2_y4/lod0.glb",
+        "1": "tiles/x2_y4/lod1.glb",
+        "2": "tiles/x2_y4/lod2.glb"
+      },
+      "triangles": {
+        "0": 26673,
+        "1": 18512,
+        "2": 18292
+      },
+      "bytes": {
+        "0": 617080,
+        "1": 454076,
+        "2": 449740
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            19.83060646057129,
+            39.798118591308594,
+            -1.1669421195983887
+          ],
+          "max": [
+            30.119760513305664,
+            50.161033630371094,
+            8.258627891540527
+          ]
+        },
+        "1": {
+          "min": [
+            19.83060646057129,
+            39.798118591308594,
+            -1.1669421195983887
+          ],
+          "max": [
+            30.119760513305664,
+            50.161033630371094,
+            8.258627891540527
+          ]
+        },
+        "2": {
+          "min": [
+            19.83060646057129,
+            39.798118591308594,
+            -1.1669421195983887
+          ],
+          "max": [
+            30.119760513305664,
+            50.161033630371094,
+            8.258627891540527
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 26673,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 26702,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 18512,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 6675,
+          "preserved_fragment_excess": 11837
+        },
+        "2": {
+          "triangles": 18292,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1602,
+          "preserved_fragment_excess": 16690
+        }
+      }
+    },
+    {
+      "id": "x2_y5",
+      "min": [
+        23.05577278137207,
+        49.8892936706543,
+        -1.1934772729873657
+      ],
+      "max": [
+        30.046096801757812,
+        52.43979263305664,
+        8.023510932922363
+      ],
+      "files": {
+        "0": "tiles/x2_y5/lod0.glb",
+        "1": "tiles/x2_y5/lod1.glb",
+        "2": "tiles/x2_y5/lod2.glb"
+      },
+      "triangles": {
+        "0": 4599,
+        "1": 4581,
+        "2": 4581
+      },
+      "bytes": {
+        "0": 117816,
+        "1": 117472,
+        "2": 117472
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            23.07072639465332,
+            49.8892936706543,
+            -1.1934772729873657
+          ],
+          "max": [
+            30.046096801757812,
+            52.43979263305664,
+            8.023510932922363
+          ]
+        },
+        "1": {
+          "min": [
+            23.07072639465332,
+            49.8892936706543,
+            -1.1934772729873657
+          ],
+          "max": [
+            30.046096801757812,
+            52.43979263305664,
+            8.023510932922363
+          ]
+        },
+        "2": {
+          "min": [
+            23.07072639465332,
+            49.8892936706543,
+            -1.1934772729873657
+          ],
+          "max": [
+            30.046096801757812,
+            52.43979263305664,
+            8.023510932922363
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 4599,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 2665,
+          "preserved_fragment_excess": 1934
+        },
+        "1": {
+          "triangles": 4581,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 666,
+          "preserved_fragment_excess": 3915
+        },
+        "2": {
+          "triangles": 4581,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 159,
+          "preserved_fragment_excess": 4422
+        }
+      }
+    },
+    {
+      "id": "x3_y1",
+      "min": [
+        29.858516693115234,
+        15.987836837768555,
+        -0.17367185652256012
+      ],
+      "max": [
+        40.01222229003906,
+        20.271991729736328,
+        7.819178581237793
+      ],
+      "files": {
+        "0": "tiles/x3_y1/lod0.glb",
+        "1": "tiles/x3_y1/lod1.glb",
+        "2": "tiles/x3_y1/lod2.glb"
+      },
+      "triangles": {
+        "0": 29435,
+        "1": 11493,
+        "2": 11395
+      },
+      "bytes": {
+        "0": 651872,
+        "1": 293172,
+        "2": 291260
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            29.858516693115234,
+            15.987836837768555,
+            -0.17367185652256012
+          ],
+          "max": [
+            40.01222229003906,
+            20.271991729736328,
+            7.819178581237793
+          ]
+        },
+        "1": {
+          "min": [
+            29.858516693115234,
+            15.987836837768555,
+            -0.17367185652256012
+          ],
+          "max": [
+            40.01222229003906,
+            20.271991729736328,
+            7.819178581237793
+          ]
+        },
+        "2": {
+          "min": [
+            29.858516693115234,
+            15.987836837768555,
+            -0.17367185652256012
+          ],
+          "max": [
+            40.01222229003906,
+            20.271991729736328,
+            7.819178581237793
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 29435,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 29446,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 11493,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 7361,
+          "preserved_fragment_excess": 4132
+        },
+        "2": {
+          "triangles": 11395,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1766,
+          "preserved_fragment_excess": 9629
+        }
+      }
+    },
+    {
+      "id": "x3_y2",
+      "min": [
+        29.765987396240234,
+        19.8109073638916,
+        -0.7290419340133667
+      ],
+      "max": [
+        36.5586051940918,
+        30.109224319458008,
+        8.04390811920166
+      ],
+      "files": {
+        "0": "tiles/x3_y2/lod0.glb",
+        "1": "tiles/x3_y2/lod1.glb",
+        "2": "tiles/x3_y2/lod2.glb"
+      },
+      "triangles": {
+        "0": 16522,
+        "1": 16456,
+        "2": 16452
+      },
+      "bytes": {
+        "0": 404916,
+        "1": 403628,
+        "2": 403548
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            29.765987396240234,
+            19.8109073638916,
+            -0.7290419340133667
+          ],
+          "max": [
+            36.493621826171875,
+            30.109224319458008,
+            8.04390811920166
+          ]
+        },
+        "1": {
+          "min": [
+            29.765987396240234,
+            19.8109073638916,
+            -0.7290419340133667
+          ],
+          "max": [
+            36.493621826171875,
+            30.109224319458008,
+            8.04390811920166
+          ]
+        },
+        "2": {
+          "min": [
+            29.765987396240234,
+            19.8109073638916,
+            -0.7290419340133667
+          ],
+          "max": [
+            36.493621826171875,
+            30.109224319458008,
+            8.04390811920166
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 16522,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 14522,
+          "preserved_fragment_excess": 2000
+        },
+        "1": {
+          "triangles": 16456,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 3630,
+          "preserved_fragment_excess": 12826
+        },
+        "2": {
+          "triangles": 16452,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 871,
+          "preserved_fragment_excess": 15581
+        }
+      }
+    },
+    {
+      "id": "x3_y3",
+      "min": [
+        29.747390747070312,
+        29.863693237304688,
+        -0.9931415319442749
+      ],
+      "max": [
+        40.014122009277344,
+        40.2338752746582,
+        6.065635681152344
+      ],
+      "files": {
+        "0": "tiles/x3_y3/lod0.glb",
+        "1": "tiles/x3_y3/lod1.glb",
+        "2": "tiles/x3_y3/lod2.glb"
+      },
+      "triangles": {
+        "0": 55800,
+        "1": 18982,
+        "2": 18832
+      },
+      "bytes": {
+        "0": 1219856,
+        "1": 483636,
+        "2": 480684
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            29.747390747070312,
+            29.863693237304688,
+            -0.8996973633766174
+          ],
+          "max": [
+            40.014122009277344,
+            40.2338752746582,
+            5.968097686767578
+          ]
+        },
+        "1": {
+          "min": [
+            29.747390747070312,
+            29.863693237304688,
+            -0.8996973633766174
+          ],
+          "max": [
+            40.014122009277344,
+            40.2338752746582,
+            5.968097686767578
+          ]
+        },
+        "2": {
+          "min": [
+            29.747390747070312,
+            29.863693237304688,
+            -0.8996973633766174
+          ],
+          "max": [
+            40.014122009277344,
+            40.2338752746582,
+            5.968097686767578
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 55800,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 55817,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 18982,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 13954,
+          "preserved_fragment_excess": 5028
+        },
+        "2": {
+          "triangles": 18832,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 3349,
+          "preserved_fragment_excess": 15483
+        }
+      }
+    },
+    {
+      "id": "x3_y4",
+      "min": [
+        29.888172149658203,
+        39.951107025146484,
+        -1.1899553537368774
+      ],
+      "max": [
+        40.0113639831543,
+        50.2078971862793,
+        7.546267509460449
+      ],
+      "files": {
+        "0": "tiles/x3_y4/lod0.glb",
+        "1": "tiles/x3_y4/lod1.glb",
+        "2": "tiles/x3_y4/lod2.glb"
+      },
+      "triangles": {
+        "0": 41518,
+        "1": 13636,
+        "2": 13492
+      },
+      "bytes": {
+        "0": 897704,
+        "1": 340544,
+        "2": 337696
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            29.888172149658203,
+            39.951107025146484,
+            -1.1899553537368774
+          ],
+          "max": [
+            40.0113639831543,
+            50.2078971862793,
+            7.546267509460449
+          ]
+        },
+        "1": {
+          "min": [
+            29.888172149658203,
+            39.951107025146484,
+            -1.1899553537368774
+          ],
+          "max": [
+            40.0113639831543,
+            50.2078971862793,
+            7.546267509460449
+          ]
+        },
+        "2": {
+          "min": [
+            29.888172149658203,
+            39.951107025146484,
+            -1.1899553537368774
+          ],
+          "max": [
+            40.0113639831543,
+            50.2078971862793,
+            7.546267509460449
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 41518,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 41562,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 13636,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 10390,
+          "preserved_fragment_excess": 3246
+        },
+        "2": {
+          "triangles": 13492,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 2493,
+          "preserved_fragment_excess": 10999
+        }
+      }
+    },
+    {
+      "id": "x3_y5",
+      "min": [
+        29.942935943603516,
+        49.79199981689453,
+        -1.0110527276992798
+      ],
+      "max": [
+        30.362728118896484,
+        50.332054138183594,
+        7.096240997314453
+      ],
+      "files": {
+        "0": "tiles/x3_y5/lod0.glb",
+        "1": "tiles/x3_y5/lod1.glb",
+        "2": "tiles/x3_y5/lod2.glb"
+      },
+      "triangles": {
+        "0": 1064,
+        "1": 1064,
+        "2": 1064
+      },
+      "bytes": {
+        "0": 29680,
+        "1": 29680,
+        "2": 29680
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            29.942935943603516,
+            49.79199981689453,
+            -1.0110527276992798
+          ],
+          "max": [
+            30.362728118896484,
+            50.30086898803711,
+            7.096240997314453
+          ]
+        },
+        "1": {
+          "min": [
+            29.942935943603516,
+            49.79199981689453,
+            -1.0110527276992798
+          ],
+          "max": [
+            30.362728118896484,
+            50.30086898803711,
+            7.096240997314453
+          ]
+        },
+        "2": {
+          "min": [
+            29.942935943603516,
+            49.79199981689453,
+            -1.0110527276992798
+          ],
+          "max": [
+            30.362728118896484,
+            50.30086898803711,
+            7.096240997314453
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 1064,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 170,
+          "preserved_fragment_excess": 894
+        },
+        "1": {
+          "triangles": 1064,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 64,
+          "preserved_fragment_excess": 1000
+        },
+        "2": {
+          "triangles": 1064,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 64,
+          "preserved_fragment_excess": 1000
+        }
+      }
+    },
+    {
+      "id": "x4_y1",
+      "min": [
+        39.98845672607422,
+        15.986376762390137,
+        -0.19152697920799255
+      ],
+      "max": [
+        50.01016616821289,
+        19.79762077331543,
+        6.770419597625732
+      ],
+      "files": {
+        "0": "tiles/x4_y1/lod0.glb",
+        "1": "tiles/x4_y1/lod1.glb",
+        "2": "tiles/x4_y1/lod2.glb"
+      },
+      "triangles": {
+        "0": 27041,
+        "1": 7024,
+        "2": 6968
+      },
+      "bytes": {
+        "0": 585368,
+        "1": 185124,
+        "2": 184004
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            39.98845672607422,
+            15.986376762390137,
+            -0.19152697920799255
+          ],
+          "max": [
+            50.01016616821289,
+            19.79762077331543,
+            6.767462730407715
+          ]
+        },
+        "1": {
+          "min": [
+            39.98845672607422,
+            15.986376762390137,
+            -0.19152697920799255
+          ],
+          "max": [
+            50.01016616821289,
+            19.79762077331543,
+            6.781383037567139
+          ]
+        },
+        "2": {
+          "min": [
+            39.98845672607422,
+            15.986376762390137,
+            -0.19152697920799255
+          ],
+          "max": [
+            50.01016616821289,
+            19.79762077331543,
+            6.781383037567139
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 27041,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 27045,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 7024,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 6761,
+          "preserved_fragment_excess": 263
+        },
+        "2": {
+          "triangles": 6968,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1622,
+          "preserved_fragment_excess": 5346
+        }
+      }
+    },
+    {
+      "id": "x4_y3",
+      "min": [
+        39.982215881347656,
+        32.085853576660156,
+        -0.39810630679130554
+      ],
+      "max": [
+        50.015480041503906,
+        40.010231018066406,
+        4.456458568572998
+      ],
+      "files": {
+        "0": "tiles/x4_y3/lod0.glb",
+        "1": "tiles/x4_y3/lod1.glb",
+        "2": "tiles/x4_y3/lod2.glb"
+      },
+      "triangles": {
+        "0": 45985,
+        "1": 11497,
+        "2": 10980
+      },
+      "bytes": {
+        "0": 982108,
+        "1": 292472,
+        "2": 282156
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            39.982215881347656,
+            32.085853576660156,
+            -0.39380425214767456
+          ],
+          "max": [
+            50.015480041503906,
+            40.010231018066406,
+            4.452559471130371
+          ]
+        },
+        "1": {
+          "min": [
+            39.982215881347656,
+            32.085853576660156,
+            -0.392950177192688
+          ],
+          "max": [
+            50.015480041503906,
+            40.010231018066406,
+            4.450459957122803
+          ]
+        },
+        "2": {
+          "min": [
+            39.982215881347656,
+            32.085853576660156,
+            -0.4375944435596466
+          ],
+          "max": [
+            50.015480041503906,
+            40.010231018066406,
+            4.450459957122803
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 45985,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 46005,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 11497,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 11501,
+          "preserved_fragment_excess": 0
+        },
+        "2": {
+          "triangles": 10980,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 2760,
+          "preserved_fragment_excess": 8220
+        }
+      }
+    },
+    {
+      "id": "x4_y4",
+      "min": [
+        39.98983383178711,
+        39.99045181274414,
+        -0.4071955680847168
+      ],
+      "max": [
+        50.08736801147461,
+        44.0670051574707,
+        4.451447486877441
+      ],
+      "files": {
+        "0": "tiles/x4_y4/lod0.glb",
+        "1": "tiles/x4_y4/lod1.glb",
+        "2": "tiles/x4_y4/lod2.glb"
+      },
+      "triangles": {
+        "0": 22951,
+        "1": 10479,
+        "2": 10337
+      },
+      "bytes": {
+        "0": 515008,
+        "1": 265808,
+        "2": 263064
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            39.98983383178711,
+            39.99045181274414,
+            -0.4047796428203583
+          ],
+          "max": [
+            50.08736801147461,
+            44.0670051574707,
+            4.450459957122803
+          ]
+        },
+        "1": {
+          "min": [
+            39.98983383178711,
+            39.99045181274414,
+            -0.4034262001514435
+          ],
+          "max": [
+            50.08736801147461,
+            44.0670051574707,
+            4.450459957122803
+          ]
+        },
+        "2": {
+          "min": [
+            39.98983383178711,
+            39.99045181274414,
+            -0.40638965368270874
+          ],
+          "max": [
+            50.08736801147461,
+            44.0670051574707,
+            4.450459957122803
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 22951,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 22967,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 10479,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 5741,
+          "preserved_fragment_excess": 4738
+        },
+        "2": {
+          "triangles": 10337,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1378,
+          "preserved_fragment_excess": 8959
+        }
+      }
+    },
+    {
+      "id": "x5_y1",
+      "min": [
+        49.98313903808594,
+        15.706764221191406,
+        -1.0130447149276733
+      ],
+      "max": [
+        60.076751708984375,
+        20.07853126525879,
+        6.784548282623291
+      ],
+      "files": {
+        "0": "tiles/x5_y1/lod0.glb",
+        "1": "tiles/x5_y1/lod1.glb",
+        "2": "tiles/x5_y1/lod2.glb"
+      },
+      "triangles": {
+        "0": 36051,
+        "1": 12076,
+        "2": 11967
+      },
+      "bytes": {
+        "0": 791500,
+        "1": 312168,
+        "2": 310012
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            49.98313903808594,
+            15.706764221191406,
+            -1.0130447149276733
+          ],
+          "max": [
+            60.076751708984375,
+            20.07853126525879,
+            6.783467769622803
+          ]
+        },
+        "1": {
+          "min": [
+            49.98313903808594,
+            15.706764221191406,
+            -1.0130447149276733
+          ],
+          "max": [
+            60.076751708984375,
+            20.07853126525879,
+            6.793532848358154
+          ]
+        },
+        "2": {
+          "min": [
+            49.98313903808594,
+            15.706764221191406,
+            -1.0130447149276733
+          ],
+          "max": [
+            60.076751708984375,
+            20.07853126525879,
+            6.793532848358154
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 36051,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 36085,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 12076,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 9021,
+          "preserved_fragment_excess": 3055
+        },
+        "2": {
+          "triangles": 11967,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 2165,
+          "preserved_fragment_excess": 9802
+        }
+      }
+    },
+    {
+      "id": "x5_y2",
+      "min": [
+        52.80546951293945,
+        19.89591407775879,
+        -1.1557772159576416
+      ],
+      "max": [
+        60.226253509521484,
+        30.0394344329834,
+        8.15919017791748
+      ],
+      "files": {
+        "0": "tiles/x5_y2/lod0.glb",
+        "1": "tiles/x5_y2/lod1.glb",
+        "2": "tiles/x5_y2/lod2.glb"
+      },
+      "triangles": {
+        "0": 50285,
+        "1": 22985,
+        "2": 22742
+      },
+      "bytes": {
+        "0": 1116892,
+        "1": 571368,
+        "2": 566612
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            52.80546951293945,
+            19.89591407775879,
+            -1.1557772159576416
+          ],
+          "max": [
+            60.226253509521484,
+            30.0394344329834,
+            8.15919017791748
+          ]
+        },
+        "1": {
+          "min": [
+            52.80546951293945,
+            19.89591407775879,
+            -1.1557772159576416
+          ],
+          "max": [
+            60.226253509521484,
+            30.0394344329834,
+            8.15919017791748
+          ]
+        },
+        "2": {
+          "min": [
+            52.80546951293945,
+            19.89591407775879,
+            -1.1557772159576416
+          ],
+          "max": [
+            60.226253509521484,
+            30.0394344329834,
+            8.15919017791748
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 50285,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 50305,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 22985,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 12576,
+          "preserved_fragment_excess": 10409
+        },
+        "2": {
+          "triangles": 22742,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 3018,
+          "preserved_fragment_excess": 19724
+        }
+      }
+    },
+    {
+      "id": "x5_y3",
+      "min": [
+        49.987327575683594,
+        29.938844680786133,
+        -0.7106444835662842
+      ],
+      "max": [
+        59.20320510864258,
+        40.1341438293457,
+        5.729269027709961
+      ],
+      "files": {
+        "0": "tiles/x5_y3/lod0.glb",
+        "1": "tiles/x5_y3/lod1.glb",
+        "2": "tiles/x5_y3/lod2.glb"
+      },
+      "triangles": {
+        "0": 39866,
+        "1": 13291,
+        "2": 13185
+      },
+      "bytes": {
+        "0": 870996,
+        "1": 339680,
+        "2": 337608
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            49.987327575683594,
+            29.938844680786133,
+            -0.7106444835662842
+          ],
+          "max": [
+            59.20320510864258,
+            40.1341438293457,
+            5.729269027709961
+          ]
+        },
+        "1": {
+          "min": [
+            49.987327575683594,
+            29.938844680786133,
+            -0.7106444835662842
+          ],
+          "max": [
+            59.20320510864258,
+            40.1341438293457,
+            5.729269027709961
+          ]
+        },
+        "2": {
+          "min": [
+            49.987327575683594,
+            29.938844680786133,
+            -0.7106444835662842
+          ],
+          "max": [
+            59.20320510864258,
+            40.1341438293457,
+            5.729269027709961
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 39866,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 39881,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 13291,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 9970,
+          "preserved_fragment_excess": 3321
+        },
+        "2": {
+          "triangles": 13185,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 2392,
+          "preserved_fragment_excess": 10793
+        }
+      }
+    },
+    {
+      "id": "x5_y4",
+      "min": [
+        49.9432258605957,
+        39.9148063659668,
+        -1.2124199867248535
+      ],
+      "max": [
+        60.161865234375,
+        50.10854721069336,
+        8.321014404296875
+      ],
+      "files": {
+        "0": "tiles/x5_y4/lod0.glb",
+        "1": "tiles/x5_y4/lod1.glb",
+        "2": "tiles/x5_y4/lod2.glb"
+      },
+      "triangles": {
+        "0": 33457,
+        "1": 15238,
+        "2": 15040
+      },
+      "bytes": {
+        "0": 741956,
+        "1": 377920,
+        "2": 373992
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            49.9432258605957,
+            39.9148063659668,
+            -1.2124199867248535
+          ],
+          "max": [
+            60.161865234375,
+            50.10854721069336,
+            8.321014404296875
+          ]
+        },
+        "1": {
+          "min": [
+            49.9432258605957,
+            39.9148063659668,
+            -1.2124199867248535
+          ],
+          "max": [
+            60.161865234375,
+            50.10854721069336,
+            8.321014404296875
+          ]
+        },
+        "2": {
+          "min": [
+            49.9432258605957,
+            39.9148063659668,
+            -1.2124199867248535
+          ],
+          "max": [
+            60.161865234375,
+            50.10854721069336,
+            8.321014404296875
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 33457,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 33496,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 15238,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 8374,
+          "preserved_fragment_excess": 6864
+        },
+        "2": {
+          "triangles": 15040,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 2009,
+          "preserved_fragment_excess": 13031
+        }
+      }
+    },
+    {
+      "id": "x5_y5",
+      "min": [
+        55.858612060546875,
+        49.78369140625,
+        -1.047361135482788
+      ],
+      "max": [
+        60.03424072265625,
+        52.41083908081055,
+        7.119219779968262
+      ],
+      "files": {
+        "0": "tiles/x5_y5/lod0.glb",
+        "1": "tiles/x5_y5/lod1.glb",
+        "2": "tiles/x5_y5/lod2.glb"
+      },
+      "triangles": {
+        "0": 2951,
+        "1": 2945,
+        "2": 2945
+      },
+      "bytes": {
+        "0": 71536,
+        "1": 71416,
+        "2": 71416
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            55.858612060546875,
+            49.78369140625,
+            -1.047361135482788
+          ],
+          "max": [
+            60.03424072265625,
+            52.41083908081055,
+            7.117637634277344
+          ]
+        },
+        "1": {
+          "min": [
+            55.858612060546875,
+            49.78369140625,
+            -1.047361135482788
+          ],
+          "max": [
+            60.03424072265625,
+            52.41083908081055,
+            7.117637634277344
+          ]
+        },
+        "2": {
+          "min": [
+            55.858612060546875,
+            49.78369140625,
+            -1.047361135482788
+          ],
+          "max": [
+            60.03424072265625,
+            52.41083908081055,
+            7.117637634277344
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 2951,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1589,
+          "preserved_fragment_excess": 1362
+        },
+        "1": {
+          "triangles": 2945,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 397,
+          "preserved_fragment_excess": 2548
+        },
+        "2": {
+          "triangles": 2945,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 95,
+          "preserved_fragment_excess": 2850
+        }
+      }
+    },
+    {
+      "id": "x6_y1",
+      "min": [
+        59.944091796875,
+        15.935443878173828,
+        -1.307504653930664
+      ],
+      "max": [
+        69.063720703125,
+        20.107830047607422,
+        6.941023349761963
+      ],
+      "files": {
+        "0": "tiles/x6_y1/lod0.glb",
+        "1": "tiles/x6_y1/lod1.glb",
+        "2": "tiles/x6_y1/lod2.glb"
+      },
+      "triangles": {
+        "0": 24012,
+        "1": 15802,
+        "2": 15572
+      },
+      "bytes": {
+        "0": 553524,
+        "1": 389708,
+        "2": 385204
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            59.944091796875,
+            15.935443878173828,
+            -1.307504653930664
+          ],
+          "max": [
+            69.063720703125,
+            20.107830047607422,
+            6.941023349761963
+          ]
+        },
+        "1": {
+          "min": [
+            59.944091796875,
+            15.935443878173828,
+            -1.307504653930664
+          ],
+          "max": [
+            69.063720703125,
+            20.107830047607422,
+            6.941023349761963
+          ]
+        },
+        "2": {
+          "min": [
+            59.944091796875,
+            15.935443878173828,
+            -1.307504653930664
+          ],
+          "max": [
+            69.063720703125,
+            20.107830047607422,
+            6.941023349761963
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 24012,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 24058,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 15802,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 6014,
+          "preserved_fragment_excess": 9788
+        },
+        "2": {
+          "triangles": 15572,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1443,
+          "preserved_fragment_excess": 14129
+        }
+      }
+    },
+    {
+      "id": "x6_y2",
+      "min": [
+        59.69918441772461,
+        19.906038284301758,
+        -1.220936894416809
+      ],
+      "max": [
+        69.1347885131836,
+        30.223201751708984,
+        8.23617172241211
+      ],
+      "files": {
+        "0": "tiles/x6_y2/lod0.glb",
+        "1": "tiles/x6_y2/lod1.glb",
+        "2": "tiles/x6_y2/lod2.glb"
+      },
+      "triangles": {
+        "0": 22758,
+        "1": 19036,
+        "2": 18931
+      },
+      "bytes": {
+        "0": 549536,
+        "1": 475480,
+        "2": 473404
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            59.69918441772461,
+            19.906038284301758,
+            -1.220936894416809
+          ],
+          "max": [
+            69.1347885131836,
+            30.223201751708984,
+            8.23617172241211
+          ]
+        },
+        "1": {
+          "min": [
+            59.69918441772461,
+            19.906038284301758,
+            -1.220936894416809
+          ],
+          "max": [
+            69.1347885131836,
+            30.223201751708984,
+            8.23617172241211
+          ]
+        },
+        "2": {
+          "min": [
+            59.69918441772461,
+            19.906038284301758,
+            -1.220936894416809
+          ],
+          "max": [
+            69.1347885131836,
+            30.223201751708984,
+            8.23617172241211
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 22758,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 22799,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 19036,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 5699,
+          "preserved_fragment_excess": 13337
+        },
+        "2": {
+          "triangles": 18931,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1367,
+          "preserved_fragment_excess": 17564
+        }
+      }
+    },
+    {
+      "id": "x6_y3",
+      "min": [
+        61.381080627441406,
+        29.9244441986084,
+        -1.1811212301254272
+      ],
+      "max": [
+        69.06202697753906,
+        40.43061065673828,
+        8.199463844299316
+      ],
+      "files": {
+        "0": "tiles/x6_y3/lod0.glb",
+        "1": "tiles/x6_y3/lod1.glb",
+        "2": "tiles/x6_y3/lod2.glb"
+      },
+      "triangles": {
+        "0": 30779,
+        "1": 12930,
+        "2": 12805
+      },
+      "bytes": {
+        "0": 681280,
+        "1": 324484,
+        "2": 321992
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            61.38093185424805,
+            29.9244441986084,
+            -1.1811212301254272
+          ],
+          "max": [
+            69.06202697753906,
+            40.43061065673828,
+            8.199463844299316
+          ]
+        },
+        "1": {
+          "min": [
+            61.380775451660156,
+            29.9244441986084,
+            -1.1811212301254272
+          ],
+          "max": [
+            69.06202697753906,
+            40.43061065673828,
+            8.199463844299316
+          ]
+        },
+        "2": {
+          "min": [
+            61.39242935180664,
+            29.9244441986084,
+            -1.1811212301254272
+          ],
+          "max": [
+            69.06202697753906,
+            40.43061065673828,
+            8.199463844299316
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 30779,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 30808,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 12930,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 7702,
+          "preserved_fragment_excess": 5228
+        },
+        "2": {
+          "triangles": 12805,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1848,
+          "preserved_fragment_excess": 10957
+        }
+      }
+    },
+    {
+      "id": "x6_y4",
+      "min": [
+        59.79985046386719,
+        39.83636474609375,
+        -1.1863347291946411
+      ],
+      "max": [
+        68.95594787597656,
+        50.22023010253906,
+        8.147149085998535
+      ],
+      "files": {
+        "0": "tiles/x6_y4/lod0.glb",
+        "1": "tiles/x6_y4/lod1.glb",
+        "2": "tiles/x6_y4/lod2.glb"
+      },
+      "triangles": {
+        "0": 23116,
+        "1": 13525,
+        "2": 13415
+      },
+      "bytes": {
+        "0": 520588,
+        "1": 328968,
+        "2": 326832
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            59.79985046386719,
+            39.83636474609375,
+            -1.1863347291946411
+          ],
+          "max": [
+            68.95594787597656,
+            50.22023010253906,
+            8.147149085998535
+          ]
+        },
+        "1": {
+          "min": [
+            59.79985046386719,
+            39.83636474609375,
+            -1.1863347291946411
+          ],
+          "max": [
+            68.95594787597656,
+            50.22023010253906,
+            8.147149085998535
+          ]
+        },
+        "2": {
+          "min": [
+            59.79985046386719,
+            39.83636474609375,
+            -1.1863347291946411
+          ],
+          "max": [
+            68.95594787597656,
+            50.22023010253906,
+            8.147149085998535
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 23116,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 23141,
+          "preserved_fragment_excess": 0
+        },
+        "1": {
+          "triangles": 13525,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 5785,
+          "preserved_fragment_excess": 7740
+        },
+        "2": {
+          "triangles": 13415,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1388,
+          "preserved_fragment_excess": 12027
+        }
+      }
+    },
+    {
+      "id": "x6_y5",
+      "min": [
+        59.94490051269531,
+        49.79201889038086,
+        -1.0559111833572388
+      ],
+      "max": [
+        66.4720230102539,
+        52.09585189819336,
+        7.201539993286133
+      ],
+      "files": {
+        "0": "tiles/x6_y5/lod0.glb",
+        "1": "tiles/x6_y5/lod1.glb",
+        "2": "tiles/x6_y5/lod2.glb"
+      },
+      "triangles": {
+        "0": 3424,
+        "1": 3401,
+        "2": 3401
+      },
+      "bytes": {
+        "0": 88628,
+        "1": 88176,
+        "2": 88176
+      },
+      "bounds_lod": {
+        "0": {
+          "min": [
+            59.94490051269531,
+            49.79201889038086,
+            -1.0559111833572388
+          ],
+          "max": [
+            66.45819091796875,
+            52.09585189819336,
+            7.201539993286133
+          ]
+        },
+        "1": {
+          "min": [
+            59.94490051269531,
+            49.79201889038086,
+            -1.0559111833572388
+          ],
+          "max": [
+            66.45819091796875,
+            52.09585189819336,
+            7.201539993286133
+          ]
+        },
+        "2": {
+          "min": [
+            59.94490051269531,
+            49.79201889038086,
+            -1.0559111833572388
+          ],
+          "max": [
+            66.45819091796875,
+            52.09585189819336,
+            7.201539993286133
+          ]
+        }
+      },
+      "reduction": {
+        "0": {
+          "triangles": 3424,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 1830,
+          "preserved_fragment_excess": 1594
+        },
+        "1": {
+          "triangles": 3401,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 457,
+          "preserved_fragment_excess": 2944
+        },
+        "2": {
+          "triangles": 3401,
+          "fragment_weld_m": 0,
+          "boundary_policy": "exact-open-boundary-v1",
+          "target_triangles": 109,
+          "preserved_fragment_excess": 3292
+        }
+      }
+    }
+  ],
+  "totals": {
+    "triangles_lod0": 679807,
+    "bytes_lod0": 15294484,
+    "bytes": 32482228
+  },
+  "generated_utc": "2026-10-24T18:15:46.568628+00:00",
+  "tool_version": "twin_pipeline 0.1",
+  "attribution": "LaMAR (ETH Zurich / Microsoft), HGE NavVis; derived decimated vertex-coloured geometry, CC BY-SA 4.0"
+}

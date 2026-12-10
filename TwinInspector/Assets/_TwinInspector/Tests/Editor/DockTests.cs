@@ -13,7 +13,7 @@ namespace TwinInspector.Tests
             Assert.That(rest-half,Is.EqualTo(DockPlacement.EdgeMargin).Within(1e-3f),"inner edge keeps the margin from the centre of view");
             Assert.That(DockPlacement.RestYaw(-30,half),Is.EqualTo(-rest).Within(1e-3f),"a negative saved angle puts it on the left");
             Assert.That(DockPlacement.RestYaw(40,5),Is.EqualTo(40),"a narrow dock keeps the saved angle");
-            Assert.That(DockPlacement.CoversCentre(rest,half),Is.False);
+            Assert.That(Mathf.Abs(rest),Is.GreaterThanOrEqualTo(half),"the dock never covers the centre of view at rest");
         }
 
         [Test] public void DockComesBackOnlyWhenTheHeadHasClearlyTurned()
@@ -112,9 +112,9 @@ namespace TwinInspector.Tests
             finally { PressGuard.Reset(); }
         }
 
-        [Test] public void FingertipTapIsTheDefaultInput()
+        [Test] public void BothIsTheDefaultInput()
         {
-            Assert.That(InteractionPreferences.DefaultPress,Is.EqualTo(InteractionPreferences.PressMode.Tap));
+            Assert.That(InteractionPreferences.DefaultPress,Is.EqualTo(InteractionPreferences.PressMode.Both));
         }
     }
 }

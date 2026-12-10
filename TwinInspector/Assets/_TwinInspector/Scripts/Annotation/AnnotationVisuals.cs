@@ -45,7 +45,24 @@ namespace TwinInspector
                 Rank(marker,null);
             }
             var candidates=app.GetComponent<CandidateVisuals>();
-            if(candidates)foreach(var item in candidates.Items)if(app.Changes.Shown(item.Candidate)) {item.Marker.Present(app.Viewer);Rank(item.Marker,item.Candidate);}
+            if(candidates)foreach(var item in candidates.Items)if(app.Changes.Shown(item.Candidate))
+            {
+                item.Marker.Present(app.Viewer);
+                // Pointing anywhere at the object's cells picks it, not only its small label (demo day: raters aim at the object).
+                if(!RankBox(item.Marker,item.Candidate)) Rank(item.Marker,item.Candidate);
+            }
+            bool RankBox(AnnotationMarker marker,Candidate candidate)
+            {
+                var change=app.Changes.ChangeOf(candidate);
+                if(change==null || !app.Input.Valid || app.Input.OverUI || app.Manual.Active || app.Roam.Moving) return false;
+                var toTwin=app.Root.WorldToTwinMatrix;
+                if(!BoxHit(toTwin.MultiplyPoint3x4(app.Input.Aim.origin),toTwin.MultiplyVector(app.Input.Aim.direction),change.Min-Vector3.one*BoxMargin,change.Max+Vector3.one*BoxMargin,out float distance)) return false;
+                if(app.Style.Mode!=ViewMode.Passthrough&&Physics.Raycast(app.Input.Aim.origin,app.Input.Aim.direction,out var obstruction,distance-.025f,InputRouter.BuildingMask,QueryTriggerInteraction.Ignore)) return false;
+                // Below every angle score (degrees, at least -0.12): a box under the ray wins over a label near it; the nearer box first.
+                float score=-10+distance*.01f-(marker==hovered?.005f:0);
+                if(score<bestScore) { best=marker; bestScore=score; bestCandidate=candidate; }
+                return true;
+            }
             void Rank(AnnotationMarker marker,Candidate candidate)
             {
                 if(!app.Input.Valid || app.Input.OverUI || app.Manual.Active || app.Roam.Moving) return;
@@ -62,7 +79,28 @@ namespace TwinInspector
             HoveredCandidate=bestCandidate;
             if(hovered!=best)
             { if(hovered) hovered.Hover(false); hovered=best; if(hovered) { hovered.Hover(true); app.Feedback.Hover(); } }
-            if(hovered && !app.Placer.Active && app.Input.ConsumePress()) { if(bestCandidate!=null)app.Changes.Select(bestCandidate);else store.Select(hovered.Id); app.Feedback.Confirm(); app.UI.Show("picker"); }
+            if(hovered && !app.Placer.Active && app.Input.ConsumePress())
+            {
+                // Demo day: the first pinch selects, a second one on the same object saves it (InspectorUI.DemoPick).
+                if(app.UI.DemoActive) { app.Feedback.Confirm(); app.UI.DemoPick(bestCandidate,bestCandidate==null?hovered.Id:null); return; }
+                if(bestCandidate!=null)app.Changes.Select(bestCandidate);else store.Select(hovered.Id); app.Feedback.Confirm(); app.UI.Show("picker");
+            }
+        }
+        /// <summary>Metres added around a candidate's cells for pointing at it.</summary>
+        const float BoxMargin=.05f;
+        /// <summary>Where a ray first enters an axis-aligned box (slab test); a ray starting inside hits at 0.</summary>
+        public static bool BoxHit(Vector3 origin,Vector3 direction,Vector3 min,Vector3 max,out float distance)
+        {
+            float near=0,far=float.MaxValue; distance=0;
+            for(int i=0;i<3;i++)
+            {
+                if(Mathf.Abs(direction[i])<1e-8f) { if(origin[i]<min[i]||origin[i]>max[i]) return false; continue; }
+                float a=(min[i]-origin[i])/direction[i],b=(max[i]-origin[i])/direction[i];
+                if(a>b) (a,b)=(b,a);
+                near=Mathf.Max(near,a); far=Mathf.Min(far,b);
+                if(near>far) return false;
+            }
+            distance=near; return true;
         }
     }
 }

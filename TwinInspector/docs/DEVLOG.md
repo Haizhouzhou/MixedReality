@@ -539,3 +539,78 @@ Developed on macOS with Unity 6000.3.26f1 (Hongrui Wu). Version 1.7.0 (code 11).
 - Colour cameras for Reality mode: one checkerboard calibration (intrinsics with fisheye distortion, camera-to-head pose, latency) per headset, then SAM on the camera frame.
 - Part 2 main line: occupancy grid from depth against the twin for Missing/Extra detection per object.
 - Housekeeping: delete the old Bee cache folder (12 GB) and the duplicate dev APKs on the Desktop; consider moving `Mesh` out of iCloud; share one keystore so builds from other machines update in place.
+
+
+## v1.12.0 — HG E3 demo fixes — 2026-12-06 (Europe/Zurich)
+
+Branch `test-demo`, started from `origin/main` v1.11.0 (`52a3bb3`); the `test-hg-e3` field branch is not included. Version 1.12.0 (code 17).
+
+**Space directory uses the ray.** While Choose a space or its confirmation is shown, panels are pressed with the hand ray and a pinch whatever the saved input preference (fingertip taps on the rows often did not open a space). The saved preference is unchanged and returns once a space is chosen; a held pinch finishes on the ray before switching back.
+
+**Walls from 2 m.** Auto align takes vertical surfaces as walls only from 2 m above the floor, with no upper limit, in coverage, the floor-plan search, ICP, evaluation and the scan colours: desks and cabinets between 0.8 and 2 m pulled matches off. The twin's wall band counts from its main floor near the datum (`AutoAligner.TwinFloor`), because the HG E3 hall floor lies 0.42 m below the space datum (measured from the 28 LOD0 tiles: 268 m² at −0.42 m, 100 m² of corridor at +0.02 m). Guidance in all five languages says only walls above 2 m count; Chinese font subsets regenerated; `check_text_fit.py` passes for the guidance.
+
+**Floor grid.** The metre grid followed the datum for the whole space and so floated 0.42 m above the E3 hall floor. It now lies on the lowest upward twin surface 0.4–2.6 m below the viewer (stepping through desks on the same tile collider), probed at 4 Hz and eased at 0.5 m/s.
+
+**Hand ray.** The system aim pose did not follow the hand on the headset (fixed direction from the fingertip in the field test; 50–110° to the side in the Dec 3 log). Hand rays now start at the pinch point and run from an estimated shoulder (25 cm below, 18 cm beside the head) through the thumb and index knuckles; the aim pose is the fallback when joints are not tracked.
+
+**Not changed on request.** The floor normal tolerance for scan colours and floor estimation stays as in v1.11.0.
+
+**Tests.** New `SpaceDirectoryInputTests` and `HandRayTests`. Not yet run in Unity or on the headset at the time of writing.
+
+## v1.12.1 — headset feedback on v1.12.0 — 2026-12-06
+
+Inspector2 `1.12.0-demo.de109cd` (code 20) was installed and tried in HG E3.
+
+**Hand ray visible.** The 2→1 mm black ink line vanished against the dark room and black buttons. Hand lines are now 4.5→3 mm in the accent red (#E30613), 45 % opaque at the hand and solid at the panel, drawn with `OverlayLine` over panels and the twin.
+
+**Hand ray always shown.** The ray appeared only while a hand owned the pointer (pinching or aiming at a panel), and in Tap mode never away from the panels, so during Annotate and Select object it came and went. Each tracked hand that is not tapping a panel now shows its ray to the twin or scanned room (20 m) or 1.5 m along it. Select object keeps only its dot.
+
+**Taps across panel edges.** Near/far switching measured the fingertip's distance only while it was in front of a panel rectangle; crossing an edge read as infinitely far and turned the hand into a ray mid-tap. Distance is now to the closest point of the rectangle, and a hand whose poke is pressing keeps the fingertip until release.
+
+**Grey scan below 2 m is intended.** With walls counted only from 2 m, vertical scan below that height (furniture band) stays grey; blue is wall evidence. In the test, walls reached 10.6/6 m² but cross walls only 0.1/1.5 m²: a perpendicular wall above 2 m must be scanned before matching.
+
+## v1.12.2 — walls are floor-to-2 m surfaces — 2026-12-06
+
+v1.12.0 misread the request: it counted only the part of a vertical surface above 2 m, so the lower half of every wall turned grey. What was meant: a vertical surface is a wall when it rises from the floor to at least 2 m; then all of it counts. Desks, cabinets and boxes do not reach 2 m and are not walls.
+
+`AutoAligner.WallColumns` bins vertical surface per 0.2 m floor-plan cell and 10° direction (modulo 180°) into 0.2 m height bins from 0.4 m below the floor. Merged with the neighbouring cells and directions, a column is a wall when its lowest bin is within 0.5 m of the floor (`WallBottomMax`), it reaches 2 m (`WallTopMin`), and at least 60 % of the bins in between are seen (windows and occlusion leave gaps). Scene and twin clouds are marked per point (`Cloud.Walls`) and every wall test in the solver uses the mark. Scan coverage keeps per-chunk column masks and decides walls over all chunks, since a wall's bottom and top can lie in different chunks; wall area, direction bins and cross walls count whole columns. `ScanSurface.shader` colours a vertical surface blue only in floor-plan cells marked in a 320 × 320 R8 wall map (64 m around the scan start, one cell of margin) that `AutoAlignment` uploads with each coverage update. Guidance in all five languages updated; Chinese font subsets regenerated; text fit checked.
+
+## v1.12.3 — black ray, floor probe — 2026-12-06
+
+Feedback on 1.12.2: the red ray is not wanted; a thick black line drawn over everything is. Hand lines are now 6→4 mm in ink black, still drawn with `OverlayLine` (no depth test) above panels, twin and scan.
+
+The scanned floor matched the real floor when touched but looked far below or above it when standing. To measure instead of guess, `InputRouter.ProbeFloor` logs once a second, whenever a fingertip is 1 m or more below the head: the fingertip height, the scanned mesh, the twin and the system floor directly under it (`Floor probe ...` in logcat).
+
+**Scan lowered by 15 cm (hard-coded).** Rather than a floor-touch calibration, `AutoAlignment.ScanMeshDrop = 0.15 m`: earlier logs put the Galaxy XR scene-mesh floor 0.14–0.16 m above the system floor. The scan overlay is drawn this much lower, and coverage, floor estimation and matching use the lowered mesh, so the twin is aligned to the lowered surface. The floor probe stays to check the value.
+
+## v1.13.0 — fixes from the 8 Dec headset test — 2026-12-08
+
+The 8 Dec test in HG E3 (log `files/logs/2026-06-12.log`; the headset clock was wrong) ran v1.11.0, not 1.12.3: the hand ray pointed a median 71° off the shoulder-to-palm line, which is the system aim pose that 1.12.0 replaced, and there is no `Floor probe` line. Auto align itself was good there (two trials agreed, 88 % wall inliers, rms 1.9 cm, ceiling 100 %), and the scanned floor lay 2 cm from the system floor, not 15 cm. Complaints: panels hard to press, the menu moving away, Select object hard to reach, the floor too high in Twin mode, walls and railing off. Changes, each fixing the cause where it lies and removing what the fix leaves unused:
+
+**Input and menu.** `InteractionPreferences.DefaultPress` is Both: the fingertip taps within 15 cm of a panel and the hand ray pinches beyond it. The dock's default distance is 0.45 m instead of 0.6 m, within reach of a relaxed arm; at that distance the 0.75 m strip rests about 45° right (edge rule). A saved preference still wins: on a headset that ran an earlier version, set Input to Both and Reset the menu position. The centre-of-view rule (the dock swung aside after covering the centre for 1.5 s while unused for 6 s) is removed with `CenterGrace`, `EngagedSeconds` and `CoversCentre`: head direction cannot tell reading the dock from looking past it. In Tap mode a hand ray that meets a panel is not drawn, since it cannot press it.
+
+**Select object in Overlay.** `ObjectSelector.Begin` no longer refuses Overlay, and the Select pointer draws on the twin in Twin and Overlay (`!= Passthrough`). 03 Annotate always shows Select object; `button.selectNeedsMode` and `toast.selectNeedsMode` are gone. Annotations made in Overlay are twin annotations, as before. On a twin with offline labels, a spot they miss now runs MobileSAM in the same pinch (`if(offlineLabelled && !SamAvailable)`); the two-step point and Detect live page remains only without the models.
+
+**Floor height.** HG E3 was cut without `--datum-z`, so its datum 0 is the corridor and the hall floor lies at −0.42 m. The manifest is corrected to `datum_z: -0.42` (README command updated; the headset copy and the data release zip are patched separately, see below). `TwinStyle.TwinFloorBelow` moved to `TwinRoot.FloorBelow` (world height); the floor grid still uses it, and Floor snap now puts the twin floor under the viewer on the tracked floor, falling back to the datum rule where no twin floor lies below. Start-up placement keeps the datum. `AutoAlignment.ScanMeshDrop` is removed with its four uses: the system floor, not the scan, was the low one, so the drop put the twin 15 cm low and shifted Auto compare and Reality Select by the same amount.
+
+**Auto align always stops for review.** The start-up path confirmed a confident match without a look. `AutoAlignment.Automatic`, `TakeAutoConfirmed` and the confirm branch of `AcceptAsync` (now `Accept`) are removed, with `toast.autoAligned`. `Confident()` and its thresholds (renamed `Confident*`) still decide when two agreeing background trials move the twin for review. Leaving the page during review puts the twin back as before and now says so (`toast.autoAlignDiscarded`, five languages; no new Chinese glyphs, so the font subsets were not regenerated).
+
+**Two-hand drag only on Roam.** `HandLocomotion.DragEnabled` is set by `InspectorUI.Show` for the Roam page only; a two-hand pinch during Annotate or Select object dragged the view off the aligned room in Twin mode.
+
+**Version and logs.** Setup shows `"v" + Application.version` instead of the stale `meta.version` ("v1.8.0", removed). Each session's log starts with `TwinInspector <version> on <device>`; `World drag start/end` lines record drags; the `Auto alignment` line adds `floorPoints=` (scanned floor points that set the height; under 50, the height came from the twin's main floor).
+
+**Not in code.** Back up `files/` from the headset before installing. Patch the headset's HG E3 manifest in place (pull, set `datum_z`, push as `.pending`, `mv`), the same in `work/twin/HG_E3_Hall/manifest.json` and in `twin-HG_E3_Hall.zip` of the data release. The SAM models were already on the test headset (`sam=True` in the log). The shoulder ray (1.12.0) has not been tried on the headset yet; test it before changing it.
+
+**Tests.** `DockTests`: `BothIsTheDefaultInput` replaces `FingertipTapIsTheDefaultInput`; the rest-angle test asserts `|rest| >= half` instead of `CoversCentre`. `tools/check_text_fit.py` checks the new toast and drops the removed ones. Not yet run in Unity or on the headset at the time of writing.
+
+## v1.13.1 — SAM models in the APK — 2026-12-08
+
+Select object needed a separate `push_twin.ps1 -Models` after every fresh install; without it Reality select silently fell back to the 1 m box with Area + / − (the 8 Dec evening screenshots). The models are now packaged:
+
+**Where they live.** `models.json` and the two `.sentis` files moved from `tools/sam/models/` to `TwinInspector/Assets/StreamingAssets/sam/` (git mv, same blobs); `MODELS.md` moved to `tools/sam/`. `TwinPaths.BundledModelsRoot` names the folder; `TwinPaths.ModelsRoot` is now a property: the packaged folder in the Editor, `files/models` on the headset. `Settings.editorModelsPath` is removed (field, property and asset line).
+
+**Install on first start.** The model loader needs a file path, and packaged files sit inside the APK, so `SamModels.LoadAsync` copies the two models (`TwinPaths.CopyToFileAsync`, through a `.pending` file) and then `models.json` into `files/models` when the copy there is missing, has a different manifest, or fails its hash check; the hashes are checked at every start as before. It runs once per session and is shared by Select object and the older Pick object. Log: `SAM models installed from the APK (<revision>) in <n> ms`. A failure still leaves Select object on its point and box fallback.
+
+**Removed and changed tools.** `push_twin.ps1 -Models` is removed. `verify_apk.py` now requires both models in `assets/sam/` with the manifest's hashes and only those two `.sentis` files, still forbids ONNX and checkpoints, and allows up to 150 MB: the models add about 40 MB compressed, so the APK (about 130 MB) no longer fits GitHub's 100 MB file limit and is shared as a file or release asset. `SamModelSerializer` writes to `StreamingAssets/sam` directly (without the `.bak` that `JsonStore` keeps, which would be packaged). `tools/unity/finish_sam_import_v13.cs` and `pick_cancel_v13.cs` follow the new path. `tools/sam/README.md` and `MODELS.md` no longer call the feature disabled by default.
+
+**Tests.** `verify_apk.py` passes on a test package built from `StreamingAssets` and fails with a clear message without the models. Unity compile, EditMode tests and the device install are not yet run at the time of writing.

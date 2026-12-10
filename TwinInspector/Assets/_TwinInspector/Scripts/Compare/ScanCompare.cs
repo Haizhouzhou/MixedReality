@@ -41,6 +41,8 @@ namespace TwinInspector
         Vector3 sweptAt = new Vector3(float.NaN, 0, 0);
         Matrix4x4 recordedAlignment; float nextPose, nextFlush, startedAt;
         bool enabledSetting, wasPaused, visualsShown;
+        // The rules from Settings (walking inspection); the demo profile is derived from them.
+        ScanCoverage.Parameters baseCoverage; ChangeDetector.Parameters baseDetector;
         ViewMode recordedMode = (ViewMode)(-1);
         long samples, outOfRange; int updates;
         float lastLog;
@@ -69,6 +71,10 @@ namespace TwinInspector
         /// <summary>Why scans are not counted right now, as a string key; null while counting.</summary>
         public string PausedReason { get; private set; }
         public event Action Changed;
+        /// <summary>The demo-day rules are in use (<see cref="DemoCompareProfile"/>).</summary>
+        public bool DemoProfile { get; private set; }
+        /// <summary>Colour the scene mesh by scan progress (green, orange) in Reality. Off on demo day, where only the changes show.</summary>
+        public bool ShowCoverageColours { get; set; } = true;
 
         public void Initialize(AppBootstrap application)
         {
@@ -82,8 +88,23 @@ namespace TwinInspector
             d.EndMarginM = s.CompareEndMarginM; d.MinRays = s.CompareMinRays; d.PersistS = s.ComparePersistS; d.MinCells = s.CompareMinCells;
             d.MinExtentM = s.CompareMinExtentM; d.MinSurfaceM2 = s.CompareMinSurfaceM2; d.GateRatio = s.CompareGateRatio; d.PairDistanceM = s.ComparePairDistanceM;
             detector = new ChangeDetector(coverage, d);
+            baseCoverage = p; baseDetector = d;
             BuildTexture();
             _ = LoadTwinAsync(lifetime.Token);
+        }
+
+        /// <summary>Switches between the walking rules (Settings) and the demo-day rules for a rater standing still; the person
+        /// filter can be turned off on its own (operator page). Takes effect from the next observation and evaluation; what was
+        /// found so far stays.</summary>
+        public void ApplyProfile(bool demo, bool personFilter = true)
+        {
+            if (coverage == null) return;
+            var p = demo ? DemoCompareProfile.Coverage(baseCoverage) : baseCoverage;
+            var d = demo ? DemoCompareProfile.Detector(baseDetector) : baseDetector;
+            d.FilterPersonShapes = demo && personFilter;
+            coverage.P = p; detector.P = d; DemoProfile = demo;
+            DevLog.Write(FormattableString.Invariant($"Compare profile {(demo ? "demo" : "walking")}: confirm={p.ConfirmRangeM:F1}m view={p.ViewRangeM:F1}m rays={d.MinRays} persist={d.PersistS:F1}s surface={d.MinSurfaceM2:F2}m² people={(d.FilterPersonShapes ? "filtered" : "kept")}"));
+            Changed?.Invoke();
         }
 
         void BuildTexture()
@@ -309,7 +330,7 @@ namespace TwinInspector
 
         void Show()
         {
-            bool show = enabledSetting && app.Style.Mode == ViewMode.Passthrough && source != null;
+            bool show = enabledSetting && ShowCoverageColours && app.Style.Mode == ViewMode.Passthrough && source != null;
             if (show != visualsShown)
             {
                 visualsShown = show;

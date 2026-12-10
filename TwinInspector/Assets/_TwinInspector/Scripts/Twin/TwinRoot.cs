@@ -24,6 +24,22 @@ namespace TwinInspector
                 return Matrix4x4.Translate(origin)*swap*transform.worldToLocalMatrix;
             }
         }
+        /// <summary>World height of the lowest upward twin surface 0.4 to 2.6 m below <paramref name="head"/>; lowest so that a
+        /// desk the viewer leans over is not taken for the floor. NaN when there is none. The floor grid and Floor snap use it,
+        /// since a room's floor can lie off the space's datum (HG E3: the hall is 0.42 m below the corridor).</summary>
+        public static float FloorBelow(Vector3 head)
+        {
+            // One raycast returns only the nearest hit per collider, and a tile's collider holds both desk and floor: step on
+            // below each hit to find the lower surfaces.
+            float lowest=float.NaN, top=head.y-.4f, bottom=head.y-2.6f; var origin=new Vector3(head.x,top,head.z);
+            for(int step=0;step<8 && origin.y>bottom;step++)
+            {
+                if(!Physics.Raycast(origin,Vector3.down,out var hit,origin.y-bottom,InputRouter.BuildingMask,QueryTriggerInteraction.Ignore)) break;
+                if(hit.normal.y>=.9f) lowest=hit.point.y;
+                origin=hit.point+Vector3.down*.02f;
+            }
+            return lowest;
+        }
         public Vector3 NormalToWorld(Vector3 twin) => transform.TransformDirection(SwapYZ(twin)).normalized;
         public Vector3 NormalToTwin(Vector3 world) => SwapYZ(transform.InverseTransformDirection(world)).normalized;
         public float[] RotationToTwin(Quaternion world)

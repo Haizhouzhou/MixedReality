@@ -20,10 +20,15 @@ namespace TwinInspector
         /// <summary>Near poke on panels, chosen in Preferences > Input (Pinch, Tap or Both). Off: the poke interactors and the
         /// pointing-gesture switch that turns the hand ray off are disabled. On: both work as in the original rig, and the hand ray
         /// is switched off while the hand makes a pointing (poke) shape, so a tap cannot also count as a pinch.</summary>
-        public static bool PokeEnabled => InteractionPreferences.Tap;
+        public static bool PokeEnabled => ResolvePanelPressMode(InteractionPreferences.Press,SpaceDirectoryShown)!=InteractionPreferences.PressMode.Pinch;
         /// <summary>Hand rays press panels by pinching (Pinch or Both). Off (Tap only): hand rays do not press panels, but still
         /// pinch the twin; controllers are unaffected.</summary>
-        public static bool PinchOnPanels => InteractionPreferences.Pinch;
+        public static bool PinchOnPanels => ResolvePanelPressMode(InteractionPreferences.Press,SpaceDirectoryShown)!=InteractionPreferences.PressMode.Tap;
+        /// <summary>The space directory always uses the hand ray and pinch: fingertip taps on its rows were unreliable on the
+        /// headset (rows did not open). The saved preference returns as soon as a space is chosen or the directory is hidden.</summary>
+        public static InteractionPreferences.PressMode ResolvePanelPressMode(InteractionPreferences.PressMode saved,bool spaceDirectoryActive)
+            => spaceDirectoryActive ? InteractionPreferences.PressMode.Pinch : saved;
+        static bool SpaceDirectoryShown { get { var app=AppBootstrap.Instance; return app && app.UI && app.UI.SpaceDirectoryActive; } }
         bool? pokeApplied;
         readonly LineRenderer[] handLines=new LineRenderer[2];
         readonly string[] handState={"",""};
@@ -80,7 +85,7 @@ namespace TwinInspector
                 // Hands press UI with the same pinch as select. The sample binds UI press to the hand-interaction "aim activate"
                 // signal, which is not the pinch on every runtime.
                 if(rays[i] && sources[i] && sources[i].Hand && rays[i].uiPressInput!=rays[i].selectInput) rays[i].uiPressInput=rays[i].selectInput;
-            if(origin && pokeApplied!=PokeEnabled) ApplyPressMode();
+            RefreshPressMode();
             if(!pinchPressReady) pinchPressReady=PressFromPinchValue();
             if(pinchPressReady) LinkHandReaders();
             panels.Clear(); panels.AddRange(FindObjectsByType<PanelBase>(FindObjectsInactive.Exclude,FindObjectsSortMode.None));
@@ -126,9 +131,11 @@ namespace TwinInspector
                 if(component && component.GetType().Name=="PokeGestureDetector") component.enabled=false;
             for(int i=0;i<rays.Count;i++) if(rays[i] && sources[i] && sources[i].Hand && !rays[i].enabled) rays[i].enabled=true;
             handNear[0]=handNear[1]=false;
-            DevLog.Write("Input: "+InteractionPreferences.Press+(on?", the fingertip presses panels":"")+(PinchOnPanels?", the hand ray presses panels":""));
+            DevLog.Write("Input: "+InteractionPreferences.Press+(SpaceDirectoryShown?" (space directory: ray pinch)":"")+(on?", the fingertip presses panels":"")+(PinchOnPanels?", the hand ray presses panels":""));
         }
-        public void RefreshPressMode() { if(origin && pokeApplied!=PokeEnabled) ApplyPressMode(); }
+        /// <summary>Applies a changed preference or directory visibility, but never in the middle of a press: a pinch that chose a
+        /// space finishes on the ray before the fingertip takes over.</summary>
+        public void RefreshPressMode() { if(origin && pokeApplied!=PokeEnabled && !Held) ApplyPressMode(); }
         /// <summary>One log line when a hand starts or ends a pinch: what the ray saw and which inputs fired.</summary>
         void LogPinches()
         {
@@ -175,24 +182,69 @@ namespace TwinInspector
                 // while the hand pointed at the panel (Nov 21 log), which hid the line.
                 Vector3 panelPoint=default; bool aiming=PinchOnPanels && PanelHit(ray,out panelPoint);
                 // A hand within reach of a panel is tapping, not pointing: its aim pose then runs along the panel, not at it.
-                bool tapping=handNear[side];
-                // The found-hand stub announces a ray for pressing panels; in Tap mode there is none, so it is not drawn.
-                bool stub=PinchOnPanels && Time.unscaledTime-handSince[side]<=StubSeconds;
-                if(!ray || !Available(ray) || tapping || !aiming && !stub) { if(handLines[side]) handLines[side].enabled=false; continue; }
+                // In Tap mode a hand always counts as near; away from the panels it still pinches the twin, so it shows its ray there.
+                bool tapping=handNear[side] && handDistance[side]<NearLeave;
+                // Shown whenever the hand is tracked and not tapping, also before it pinches: during Annotate and Select object
+                // the ray used to appear only while a hand owned the pointer, so it seemed to come and go (field test).
+                // In Tap mode a ray cannot press a panel, so it is not drawn through one; it shows again past the panel's edge.
+                if(!ray || !Available(ray) || tapping || !PinchOnPanels && PanelHit(ray,out _)) { if(handLines[side]) handLines[side].enabled=false; continue; }
                 var line=handLines[side];
                 if(!line)
                 {
                     line=handLines[side]=new GameObject(side==0?"Left hand line":"Right hand line").AddComponent<LineRenderer>();
-                    line.useWorldSpace=true; line.positionCount=2; line.startWidth=.002f; line.endWidth=.001f;
+                    // A thick black line (2 mm was lost in the room), drawn with OverlayLine over panels, the twin and the scan so
+                    // nothing hides it.
+                    line.useWorldSpace=true; line.positionCount=2; line.startWidth=.006f; line.endWidth=.004f; line.numCapVertices=4;
                     line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off; line.receiveShadows=false;
+                    line.sortingOrder=HandsOnTop.HandSorting-1;
                 }
                 // A line made before the design resources loaded (a hand found during start-up) had no material and drew in
-                // Unity's magenta "missing material" colour; assign the ink whenever it is still missing.
-                if(!line.sharedMaterial) { var tokens=AppBootstrap.Instance ? AppBootstrap.Instance.Tokens : null; if(tokens) line.sharedMaterial=tokens.InkMaterial; }
+                // Unity's magenta "missing material" colour; assign it whenever it is still missing.
+                if(!line.sharedMaterial) line.sharedMaterial=HandLineMaterial();
+                var ink=AppBootstrap.Instance && AppBootstrap.Instance.Tokens ? AppBootstrap.Instance.Tokens.Ink : new Color(.07f,.07f,.07f);
+                line.startColor=line.endColor=new Color(ink.r,ink.g,ink.b,1);
                 var start=ray.rayOriginTransform.position;
-                var end=ray==owner && OverUI && HasPointer ? PointerPosition : aiming ? panelPoint : start+ray.rayOriginTransform.forward*StubLength;
+                var end=ray==owner && OverUI && HasPointer ? PointerPosition : aiming ? panelPoint : SceneEnd(ray.rayOriginTransform);
                 line.enabled=true; line.SetPosition(0,start); line.SetPosition(1,end);
             }
+        }
+        /// <summary>Where a hand ray meets the twin or the scanned room within 20 m, or 1.5 m along it.</summary>
+        static Vector3 SceneEnd(Transform origin)
+        {
+            var aim=new Ray(origin.position,origin.forward);
+            return Physics.Raycast(aim,out var hit,20,SurfaceMask,QueryTriggerInteraction.Ignore) ? hit.point : aim.GetPoint(1.5f);
+        }
+        float nextFloorProbe;
+        /// <summary>Diagnostics for the scan floor looking off the real floor: when a fingertip touches the floor (1 m or more below
+        /// the head), logs once a second its height against the scanned mesh, the twin and the system floor right under it.</summary>
+        void ProbeFloor()
+        {
+            if(Time.unscaledTime<nextFloorProbe || !origin) return;
+            SubsystemManager.GetSubsystems(hands);
+            foreach(var system in hands)
+                for(int side=0;side<2;side++)
+                {
+                    var hand=side==0?system.leftHand:system.rightHand;
+                    if(!system.running || !hand.isTracked || !hand.GetJoint(XRHandJointID.IndexTip).TryGetPose(out var local)) continue;
+                    var tip=origin.CameraFloorOffsetObject.transform.TransformPoint(local.position);
+                    if(tip.y>viewer.transform.position.y-1) continue;
+                    nextFloorProbe=Time.unscaledTime+1;
+                    var down=new Ray(tip+Vector3.up*.6f,Vector3.down);
+                    string scan=Physics.Raycast(down,out var s,1.5f,1<<9,QueryTriggerInteraction.Ignore)?$"{s.point.y:F3} (tip-scan {(tip.y-s.point.y)*100:F1} cm)":"none";
+                    string twin=Physics.Raycast(down,out var t,1.5f,BuildingMask,QueryTriggerInteraction.Ignore)?$"{t.point.y:F3} (tip-twin {(tip.y-t.point.y)*100:F1} cm)":"none";
+                    float systemFloor=TrackingSpace.FloorHeight(origin);
+                    DevLog.Write($"Floor probe {(side==0?"left":"right")}: fingertip y={tip.y:F3} scan={scan} twin={twin} systemFloor={systemFloor:F3} (tip-system {(tip.y-systemFloor)*100:F1} cm) head y={viewer.transform.position.y:F3}");
+                    return;
+                }
+        }
+        static Material handLineMaterial;
+        static Material HandLineMaterial()
+        {
+            if(handLineMaterial) return handLineMaterial;
+            var shader=Shader.Find("TwinInspector/OverlayLine");
+            if(shader) handLineMaterial=new Material(shader){ name="Hand line", renderQueue=HandsOnTop.FeedbackQueue };
+            else { var tokens=AppBootstrap.Instance ? AppBootstrap.Instance.Tokens : null; handLineMaterial=tokens ? tokens.InkMaterial : null; }
+            return handLineMaterial;
         }
         /// <summary>One log line whenever a hand's ray appears or disappears, with the reason it is missing.</summary>
         void LogHandState(int side,XRRayInteractor ray)
@@ -254,6 +306,7 @@ namespace TwinInspector
         const float NearEnter=.15f, NearLeave=.25f;
         /// <summary>Tap or Both: each hand taps when its fingertip is near a panel and pinches with the ray otherwise, decided by
         /// distance with hysteresis (15 cm in, 25 cm out). Only one of the two can press at a time, so they no longer compete.</summary>
+        readonly float[] handDistance={float.PositiveInfinity,float.PositiveInfinity};
         void UpdateNearFar()
         {
             if(!PokeEnabled || !modality) { handNear[0]=handNear[1]=false; return; }
@@ -262,25 +315,39 @@ namespace TwinInspector
                 var group=side==0?modality.leftHand:modality.rightHand; if(!group) continue;
                 var pokes=group.GetComponentsInChildren<XRPokeInteractor>(true); if(pokes.Length==0) continue;
                 var tip=pokes[0].attachTransform ? pokes[0].attachTransform.position : pokes[0].transform.position;
-                float distance=DistanceToPanel(tip);
+                float distance=DistanceToPanel(tip); handDistance[side]=distance;
                 bool near=!PinchOnPanels || (handNear[side] ? distance<NearLeave : distance<NearEnter); // Tap only: always the fingertip
+                // A press in progress keeps its fingertip: switching to the ray mid-tap dropped the tap (finger sliding off an edge).
+                if(handNear[side] && !near && PokePressing(pokes)) near=true;
                 if(near!=handNear[side]) DevLog.Write($"Input: {(side==0?"left":"right")} hand {(near?"taps (near the menu)":"points (away from the menu)")}");
                 handNear[side]=near;
                 foreach(var poke in pokes) if(poke.enabled!=near) poke.enabled=near;
             }
         }
-        /// <summary>Distance from the point to the nearest visible panel whose rectangle it lies in front of or behind; infinity if none.</summary>
+        /// <summary>Distance from the point to the closest point of the nearest visible panel rectangle; infinity if none.
+        /// Measured to the rectangle, not only in front of it: a fingertip crossing a panel edge used to jump to infinity and
+        /// flip the hand from tapping to pointing in the middle of a tap (field test, Dec 6).</summary>
         float DistanceToPanel(Vector3 point)
         {
             float best=float.PositiveInfinity;
             foreach(var panel in panels)
             {
                 if(!panel || !panel.isActiveAndEnabled) continue;
-                var rect=(RectTransform)panel.transform;
-                if(!rect.rect.Contains((Vector2)rect.InverseTransformPoint(point))) continue;
-                best=Mathf.Min(best,Mathf.Abs(new Plane(rect.forward,rect.position).GetDistanceToPoint(point)));
+                best=Mathf.Min(best,DistanceToRectangle((RectTransform)panel.transform,point));
             }
             return best;
+        }
+        public static float DistanceToRectangle(RectTransform rect,Vector3 point)
+        {
+            var local=rect.InverseTransformPoint(point); var r=rect.rect;
+            var closest=new Vector3(Mathf.Clamp(local.x,r.xMin,r.xMax),Mathf.Clamp(local.y,r.yMin,r.yMax),0);
+            return Vector3.Distance(rect.TransformPoint(closest),point);
+        }
+        static bool PokePressing(XRPokeInteractor[] pokes)
+        {
+            foreach(var poke in pokes)
+                if(poke && poke.enabled && (poke.hasSelection || poke.TryGetUIModel(out var model) && model.select)) return true;
+            return false;
         }
         /// <summary>The point lies in front of or behind a visible panel, within 20 cm of its surface.</summary>
         bool NearPanel(Vector3 point)
@@ -361,6 +428,8 @@ namespace TwinInspector
         {
             if(!origin || !viewer) return;
             UpdateDesktopMode(); if(Time.unscaledTime>=discoverAt) Discover();
+            RefreshPressMode(); // the space directory opening or closing takes effect on the next input frame
+            ProbeFloor();
             if(Desktop || !focused) { owner=null; foreach(var ray in rays) if(ray) ray.enableUIInteraction=false; return; }
             var left=ActiveRay(true); var right=ActiveRay(false);
             int current=owner ? (IsLeft(owner)?0:1) : -1;

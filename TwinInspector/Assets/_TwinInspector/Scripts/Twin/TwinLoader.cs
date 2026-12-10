@@ -27,12 +27,24 @@ namespace TwinInspector
         float nextPlan;
         int activeLoads, reserved;
         bool initialized;
+        // Locked plan (demo day): where in the root frame, and with which budget, the resident set was last planned.
+        Vector3 plannedAt = new Vector3(float.NaN, 0, 0); int plannedBudget = -1;
+        /// <summary>A locked plan moves only this far (metres, root frame) before tiles are planned again.</summary>
+        public const float LockMoveM = 1;
         public TwinManifest Manifest { get; private set; }
         public string DataRoot { get; private set; }
         public IReadOnlyList<TileHandle> Tiles => tiles;
         public int TileVersion { get; private set; }
         public event Action<TileHandle> CollisionLoaded, CollisionReleasing;
         public int PendingLoads => activeLoads;
+        /// <summary>The twin's surface material: a copy of the design token, owned by this loader and shared by every tile, so the
+        /// view mode can switch it (opaque fast path, <see cref="TwinStyle"/>) without touching the asset on disk.</summary>
+        public Material SurfaceMaterial => material;
+        /// <summary>Demo day: the resident tiles do not follow the view. Tiles are planned by distance only (not frustum first),
+        /// and only again once the viewer has moved <see cref="LockMoveM"/> in the twin's frame (walking, a realignment), the
+        /// budget changed or a planned load is still missing. A rater turning their head on the mat then never streams tiles in
+        /// and out, which cost 300+ ms hitches (glTFast import and LOD2 mesh colliders).</summary>
+        public bool LockResidentTiles { get; set; }
         public int LoadedTiles { get { int count = 0; foreach (var tile in tiles) if (tile.Visual) count++; return count; } }
         public int Triangles { get { int count = 0; foreach (var tile in tiles) count += tile.ResidentTriangles; return count; } }
         public int Failures { get { int count = 0; foreach (var tile in tiles) if (tile.Failures > 0) count++; return count; } }
@@ -40,7 +52,7 @@ namespace TwinInspector
 
         public async Task InitializeAsync(Settings config, TwinSpace space, TwinRoot twin, Camera camera, Material sharedMaterial)
         {
-            settings = config; root = twin; viewer = camera; material = sharedMaterial;
+            settings = config; root = twin; viewer = camera; material = new Material(sharedMaterial) { name = sharedMaterial.name + " (runtime)" };
             softMaterial=new Material(sharedMaterial) { name="Twin Lens soft shell" }; softMaterial.SetFloat("_SoftReveal",1); softMaterial.SetFloat("_ZWrite",0);
             edgeMaterial=Resources.Load<DesignTokens>("DesignTokens").EdgeMaterial;
             if (space.IsNone)
@@ -84,6 +96,9 @@ namespace TwinInspector
             nextPlan = Time.unscaledTime + .35f;
             GeometryUtility.CalculateFrustumPlanes(viewer, planes);
             var localCamera = root.transform.InverseTransformPoint(viewer.transform.position);
+            int budget = RuntimeTuning.MaxTriangles(settings);
+            if (LockResidentTiles && activeLoads == 0 && budget == plannedBudget && !float.IsNaN(plannedAt.x) && Vector3.Distance(localCamera, plannedAt) < LockMoveM && PlanComplete()) return;
+            plannedAt = localCamera; plannedBudget = budget;
             candidates.Clear();
             foreach (var tile in tiles)
             {
@@ -92,10 +107,11 @@ namespace TwinInspector
                 if (distance > RuntimeTuning.LodDistance(settings, 2)) continue;
                 int lod = tile.Data.Available(distance < RuntimeTuning.LodDistance(settings, 0) ? 0 : distance < RuntimeTuning.LodDistance(settings, 1) ? 1 : 2);
                 var worldBounds = TransformBounds(tile.LocalBounds);
-                candidates.Add(new Candidate { Tile = tile, Lod = lod, Priority = distance + (GeometryUtility.TestPlanesAABB(planes, worldBounds) ? 0 : 40) });
+                bool inView = LockResidentTiles || GeometryUtility.TestPlanesAABB(planes, worldBounds);
+                candidates.Add(new Candidate { Tile = tile, Lod = lod, Priority = distance + (inView ? 0 : 40) });
             }
             candidates.Sort((a, b) => a.Priority.CompareTo(b.Priority));
-            int planned = 0, budget = RuntimeTuning.MaxTriangles(settings);
+            int planned = 0;
             foreach (var candidate in candidates)
             {
                 int lod = candidate.Lod;
@@ -125,6 +141,14 @@ namespace TwinInspector
                 if (adds && Triangles + reserved + need > budget) tile.ReleaseVisual();
                 _ = LoadTileAsync(tile, tile.Wanted, need);
             }
+        }
+
+        /// <summary>Every tile of the last plan is resident at its planned level, or waiting to retry after a failure.</summary>
+        bool PlanComplete()
+        {
+            foreach (var tile in tiles)
+                if (tile.Wanted >= 0 && (tile.Loading || tile.Lod != tile.Wanted && Time.unscaledTime >= tile.RetryAfter)) return false;
+            return true;
         }
 
         Bounds TransformBounds(Bounds local)
@@ -224,6 +248,7 @@ namespace TwinInspector
             foreach (var tile in tiles) Release(tile);
             lifetime.Dispose();
             if(softMaterial) Destroy(softMaterial);
+            if(material) Destroy(material);
         }
         void Release(TileHandle tile)
         {

@@ -13,11 +13,14 @@ namespace TwinInspector
         bool captured;
         Vector2 direction;
         public bool Moving => dragging || direction.sqrMagnitude>0;
+        /// <summary>The two-hand drag through the twin is part of Roam: the UI turns it on for the Roam page only. Elsewhere a
+        /// two-hand pinch (during Annotate or Select object) dragged the viewer away from the aligned room.</summary>
+        public bool DragEnabled { get; set; }
         public void Initialize(AppBootstrap application) => app=application;
         public void EnterTwin() { if(!captured) { physicalPose=new Pose(app.Origin.transform.position,app.Origin.transform.rotation); captured=true; } }
         public void Return()
         {
-            direction=Vector2.zero; dragging=false;
+            direction=Vector2.zero; StopDrag();
             if(captured) app.Origin.transform.SetPositionAndRotation(physicalPose.position,physicalPose.rotation);
             app.UI?.Summon();
         }
@@ -34,7 +37,7 @@ namespace TwinInspector
         public void Step(Vector2 value)
         {
             if(!app || app.Style.Mode!=ViewMode.Twin || value.sqrMagnitude==0) return;
-            EnterTwin(); dragging=false; direction=Vector2.zero;
+            EnterTwin(); StopDrag(); direction=Vector2.zero;
             var forward=Vector3.ProjectOnPlane(app.Viewer.transform.forward,Vector3.up).normalized;
             var displacement=(forward*value.y+Vector3.Cross(Vector3.up,forward)*value.x)*StepMetres;
             var offset=app.Origin.transform.position+displacement-physicalPose.position;
@@ -53,19 +56,24 @@ namespace TwinInspector
                     var forward=Vector3.ProjectOnPlane(app.Viewer.transform.forward,Vector3.up).normalized;
                     var displacement=(forward*direction.y+Vector3.Cross(Vector3.up,forward)*direction.x)*(.5f*Time.unscaledDeltaTime);
                     var offset=app.Origin.transform.position+displacement-physicalPose.position;
-                    app.Origin.transform.position=physicalPose.position+Vector3.ClampMagnitude(offset,50); dragging=false; return;
+                    app.Origin.transform.position=physicalPose.position+Vector3.ClampMagnitude(offset,50); StopDrag(); return;
                 }
             }
-            if(!app || !app.Ready || app.Style.Mode!=ViewMode.Twin || app.Manual.Active || app.Placer.Active || app.Input.OverUI || !app.Input.TryTwoHandSelect(out var left,out var right,true))
-            { dragging=false; return; }
+            if(!DragEnabled || !app || !app.Ready || app.Style.Mode!=ViewMode.Twin || app.Manual.Active || app.Placer.Active || app.Input.OverUI || !app.Input.TryTwoHandSelect(out var left,out var right,true))
+            { StopDrag(); return; }
             var rig=app.Origin.transform;
             // Tracking-space samples avoid feedback from moving the rig itself.
             left=rig.InverseTransformPoint(left); right=rig.InverseTransformPoint(right);
             var mid=(left+right)*.5f; var span=Vector3.ProjectOnPlane(right-left,Vector3.up);
-            if(span.sqrMagnitude<.0025f) { dragging=false; return; }
-            if(!dragging) { dragging=true; startMid=mid; startSpan=span; startPosition=rig.position; startRotation=rig.rotation; }
+            if(span.sqrMagnitude<.0025f) { StopDrag(); return; }
+            if(!dragging) { dragging=true; startMid=mid; startSpan=span; startPosition=rig.position; startRotation=rig.rotation; DevLog.Write("World drag start: rig at "+rig.position.ToString("F2")); }
             var pose=DragPose(new Pose(startPosition,startRotation),startMid,startSpan,mid,span);
             rig.SetPositionAndRotation(pose.position,pose.rotation);
+        }
+        void StopDrag()
+        {
+            if(!dragging) return;
+            dragging=false; DevLog.Write("World drag end: rig at "+app.Origin.transform.position.ToString("F2"));
         }
         public static Pose DragPose(Pose start,Vector3 initialMid,Vector3 initialSpan,Vector3 mid,Vector3 span)
         {

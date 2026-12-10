@@ -13,6 +13,9 @@ namespace TwinInspector
         public sealed class Cloud
         {
             public Vector3[] Points, Normals;
+            /// <summary>Per point: part of a wall that rises from the floor to at least 2 m (see <see cref="WallColumns"/>);
+            /// null until <see cref="MarkWalls"/> runs.</summary>
+            public bool[] Walls;
             public int Count => Points?.Length ?? 0;
         }
 
@@ -30,8 +33,9 @@ namespace TwinInspector
             public bool KeptCurrent;
             public int Candidates;
             public string Reason;
-            /// <summary>Every refined candidate (yaw, translation, wall inlier fraction, RMS, ceiling share and count, combined score), for logs and review.</summary>
-            public (float yaw, Vector3 t, float inliers, float rms, float ceiling, int ceilingPoints, float score)[] All;
+            /// <summary>Every refined candidate (yaw, translation, wall inlier fraction, RMS, ceiling share and count, combined score,
+            /// twin floor points behind its height), for logs and review.</summary>
+            public (float yaw, Vector3 t, float inliers, float rms, float ceiling, int ceilingPoints, float score, int floorPoints)[] All;
             public bool Slides => Found && Constraint < MinConstraint;
             /// <summary>Share of scanned ceiling points that meet a twin ceiling at the same height (within 15 cm), counted only
             /// where the twin has a ceiling above them; <see cref="CeilingPoints"/> is how many were counted.</summary>
@@ -39,6 +43,11 @@ namespace TwinInspector
             public int CeilingPoints;
             /// <summary>Ceiling was scanned but agreed for no candidate, so it was left out of the decision.</summary>
             public bool CeilingIgnored;
+            /// <summary>The twin's main floor used for the wall band (see <see cref="AutoAligner.TwinFloor"/>).</summary>
+            public float TwinFloor;
+            /// <summary>Scanned floor points that found twin floor under them and set the height. Under 50, the height came from
+            /// the twin's main floor instead of the floor under the scan.</summary>
+            public int FloorPoints;
             /// <summary>Enough ceiling under twin ceiling was scanned for the ceiling to count.</summary>
             public bool CeilingSeen => CeilingPoints >= MinCeilingPoints;
             /// <summary>No ceiling to judge by, or the ceiling heights agree: a placement under a ceiling of another height is wrong.</summary>
@@ -47,8 +56,13 @@ namespace TwinInspector
             public bool Reliable => Found && Inliers >= .45f && Rms <= .04f && Ambiguity >= 1.15f && !Slides && CeilingAgrees;
         }
 
-        /// <remarks>Walls count from 0.8 m above the floor: below that, desks, chairs and boxes that the twin may not have dominate.</remarks>
-        public const float Voxel = .05f, GridCell = .2f, WallBandLow = .8f, WallBandHigh = 2.2f, MinConstraint = .12f;
+        /// <remarks>A vertical surface is a wall only where it rises from the floor (bottom within <see cref="WallBottomMax"/>) to at
+        /// least <see cref="WallTopMin"/> above it; then all of it counts, low part included. Desks, cabinets, chairs and boxes do
+        /// not reach 2 m and are left out (field test, HG E3). Where taller things stand (demo day: poster panels about 2 m high),
+        /// the operator raises it in 0.2 m steps (<see cref="WallTopChoices"/>); one step is one height bin of
+        /// <see cref="WallColumns"/>, so 2.35 m would act as 2.2 m.</remarks>
+        public const float Voxel = .05f, GridCell = .2f, WallTopMin = 2f, WallBottomMax = .5f, MinConstraint = .12f;
+        public static readonly float[] WallTopChoices = { 2f, 2.2f, 2.4f, 2.6f };
         /// <remarks>Ceilings: horizontal surfaces at least 2.2 m above the floor (above heads and most furniture). Sections and
         /// floors of a building differ in ceiling height, so the ceiling tells apart places whose walls look alike.</remarks>
         public const float CeilingAbove = 2.2f, CeilingTolerance = .15f;
@@ -153,9 +167,85 @@ namespace TwinInspector
             return n > 0 ? sum / n : centre;
         }
 
+        /// <summary>The twin's main floor: the horizontal level within 1.5 m of <paramref name="datum"/> with the most surface,
+        /// or <paramref name="datum"/> when the twin has hardly any floor there.</summary>
+        public static float TwinFloor(Cloud twin, float datum)
+        {
+            const float bin = .02f, range = 1.5f;
+            int bins = Mathf.CeilToInt(2 * range / bin); var counts = new int[bins];
+            for (int i = 0; i < twin.Count; i++)
+            {
+                if (twin.Normals[i].y < .9f) continue;
+                int b = Mathf.FloorToInt((twin.Points[i].y - (datum - range)) / bin);
+                if (b >= 0 && b < bins) counts[b]++;
+            }
+            int peak = 0; for (int b = 1; b < bins; b++) if (counts[b] > counts[peak]) peak = b;
+            if (counts[peak] < 40) return datum;
+            float centre = datum - range + (peak + .5f) * bin, sum = 0; int n = 0;
+            for (int i = 0; i < twin.Count; i++)
+                if (twin.Normals[i].y >= .9f && Mathf.Abs(twin.Points[i].y - centre) <= .03f) { sum += twin.Points[i].y; n++; }
+            return n > 0 ? sum / n : centre;
+        }
+
         static bool Ceiling(Vector3 p, Vector3 n, float floor) => Mathf.Abs(n.y) > .9f && p.y > floor + CeilingAbove;
 
-        static bool Wall(Vector3 p, Vector3 n, float floor) => Mathf.Abs(n.y) < .3f && p.y > floor + WallBandLow && p.y < floor + WallBandHigh;
+        /// <summary>Vertical-surface occupancy per 0.2 m floor-plan cell and 10° direction (modulo 180°), as a bit mask of 0.2 m
+        /// height bins from 0.4 m below the floor. A column is a wall when, merged with its neighbouring cells and directions,
+        /// it starts within <see cref="WallBottomMax"/> of the floor, reaches <see cref="WallTopMin"/>, and at least 60 % of the
+        /// bins in between are seen (windows and occlusions leave gaps).</summary>
+        public sealed class WallColumns
+        {
+            public const float Cell = .2f, Bin = .2f, Bottom = -.4f; public const int Directions = 18;
+            readonly Dictionary<long, uint> masks = new Dictionary<long, uint>();
+            public static bool Vertical(Vector3 n) => Mathf.Abs(n.y) < .3f;
+            public static int Direction(Vector3 n) => Mathf.Min(Directions - 1, (int)(Mathf.Repeat(Mathf.Atan2(n.x, n.z) * Mathf.Rad2Deg, 180) / (180f / Directions)));
+            public static int HeightBin(float height) => Mathf.Clamp(Mathf.FloorToInt((height - Bottom) / Bin), 0, 31);
+            public static long Key(int x, int z, int direction) => ((long)(x + (1 << 23)) << 29) | ((long)(z + (1 << 23)) << 5) | (long)direction;
+            public static (int x, int z, int direction) Split(long key) => ((int)(key >> 29) - (1 << 23), (int)((key >> 5) & ((1 << 24) - 1)) - (1 << 23), (int)(key & 31));
+            public void Add(long key, uint bits) { masks.TryGetValue(key, out uint m); masks[key] = m | bits; }
+            public static (int x, int z) CellOf(Vector3 p) => (Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.z / Cell));
+            public void Add(int x, int z, int direction, uint bits) { masks.TryGetValue(Key(x, z, direction), out uint m); masks[Key(x, z, direction)] = m | bits; }
+            public void Add(Vector3 p, Vector3 n, float floor)
+            { if (!Vertical(n)) return; var (x, z) = CellOf(p); Add(x, z, Direction(n), 1u << HeightBin(p.y - floor)); }
+            public uint Merged(int x, int z, int direction)
+            {
+                uint m = 0;
+                for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dd = -1; dd <= 1; dd++)
+                    if (masks.TryGetValue(Key(x + dx, z + dz, (direction + dd + Directions) % Directions), out uint b)) m |= b;
+                return m;
+            }
+            public bool Tall(int x, int z, int direction, float wallTopMin = WallTopMin) => TallMask(Merged(x, z, direction), wallTopMin);
+            public bool Tall(Vector3 p, Vector3 n, float wallTopMin = WallTopMin) { if (!Vertical(n)) return false; var (x, z) = CellOf(p); return Tall(x, z, Direction(n), wallTopMin); }
+            public static bool TallMask(uint m) => TallMask(m, WallTopMin);
+            public static bool TallMask(uint m, float wallTopMin)
+            {
+                if (m == 0) return false;
+                int low = 0; while ((m & (1u << low)) == 0) low++;
+                int high = 31; while ((m & (1u << high)) == 0) high--;
+                int bottom = HeightBin(WallBottomMax), top = HeightBin(wallTopMin + .01f); // the bin that starts at wallTopMin: the surface must reach it
+                if (low > bottom || high < top) return false;
+                int seen = 0; for (int b = low; b <= top; b++) if ((m & (1u << b)) != 0) seen++;
+                return seen >= .6f * (top - low + 1);
+            }
+            public IEnumerable<KeyValuePair<long, uint>> Entries => masks;
+        }
+
+        /// <summary>Marks the points of walls that rise from <paramref name="floor"/> to at least <paramref name="wallTopMin"/>.</summary>
+        public static void MarkWalls(Cloud cloud, float floor, float wallTopMin = WallTopMin)
+        {
+            var columns = new WallColumns();
+            for (int i = 0; i < cloud.Count; i++) columns.Add(cloud.Points[i], cloud.Normals[i], floor);
+            var walls = new bool[cloud.Count]; var known = new Dictionary<long, bool>();
+            for (int i = 0; i < cloud.Count; i++)
+            {
+                var n = cloud.Normals[i]; if (!WallColumns.Vertical(n)) continue;
+                var (x, z) = WallColumns.CellOf(cloud.Points[i]); int d = WallColumns.Direction(n); long key = WallColumns.Key(x, z, d);
+                if (!known.TryGetValue(key, out bool tall)) known[key] = tall = columns.Tall(x, z, d, wallTopMin);
+                walls[i] = tall;
+            }
+            cloud.Walls = walls;
+        }
+        static bool Wall(Cloud cloud, int i, float floor) { if (cloud.Walls == null || cloud.Walls.Length != cloud.Count) MarkWalls(cloud, floor); return cloud.Walls[i]; }
 
         /// <summary>Dominant wall heading modulo 90° (4θ circular mean) and its strength in [0, 1].</summary>
         public static (float heading, float strength, int walls) WallDirection(Cloud cloud, float floor)
@@ -164,7 +254,7 @@ namespace TwinInspector
             for (int i = 0; i < cloud.Count; i++)
             {
                 var normal = cloud.Normals[i];
-                if (!Wall(cloud.Points[i], normal, floor)) continue;
+                if (!Wall(cloud, i, floor)) continue;
                 double a = 4 * Math.Atan2(normal.x, normal.z); c += Math.Cos(a); s += Math.Sin(a); n++;
             }
             return n == 0 ? (0, 0, 0) : ((float)(Math.Atan2(s, c) / 4), (float)(Math.Sqrt(c * c + s * s) / n), n);
@@ -172,14 +262,19 @@ namespace TwinInspector
 
         /// <param name="floorHint">Tracked floor height in world, or NaN.</param>
         /// <remarks>The current alignment is identity here: it is always refined as a candidate and preferred when nearly as good.</remarks>
-        public static Result Solve(Cloud twin, Cloud scene, float twinFloor, float headY, float floorHint = float.NaN)
+        /// <param name="wallTopMin">How high a vertical surface must reach above the floor to count as a wall (<see cref="WallTopChoices"/>).</param>
+        public static Result Solve(Cloud twin, Cloud scene, float twinFloor, float headY, float floorHint = float.NaN, float wallTopMin = WallTopMin)
         {
             var result = new Result { Reason = "" };
             if (twin.Count < 100 || scene.Count < 100) { result.Reason = "too few points"; return result; }
+            // The space's datum is not always the floor of the room being scanned (in HG E3 the corridor lies 0.42 m above the hall), so the wall
+            // band and the starting height count from the twin's main floor near the datum.
+            twinFloor = TwinFloor(twin, twinFloor); result.TwinFloor = twinFloor;
             float sceneFloor = EstimateFloor(scene, headY, floorHint);
             bool floorKnown = !float.IsNaN(sceneFloor);
             if (!floorKnown) sceneFloor = headY - 1.6f;
             result.SceneFloor = sceneFloor;
+            MarkWalls(twin, twinFloor, wallTopMin); MarkWalls(scene, sceneFloor, wallTopMin);
             float dy = twinFloor - sceneFloor;
 
             var (twinHeading, twinStrength, twinWalls) = WallDirection(twin, twinFloor);
@@ -202,7 +297,7 @@ namespace TwinInspector
 
             var index = new SpatialIndex(twin, .25f);
             var sample = Subsample(Structure(scene, sceneFloor), MaxIcpPoints);
-            var refined = new List<(float yaw, Vector3 t, float inliers, float rms, float ceiling, int ceilingPoints, float score)>();
+            var refined = new List<(float yaw, Vector3 t, float inliers, float rms, float ceiling, int ceilingPoints, float score, int floorPoints)>();
             // The current alignment always competes, so a nearly right twin is refined rather than replaced by a look-alike.
             var tries = new List<(float yaw, Vector3 t)> { (0, new Vector3(0, dy, 0)) };
             for (int i = 0; i < Math.Min(IcpCandidates, starts.Count); i++) tries.Add((starts[i].yaw, starts[i].t));
@@ -211,10 +306,11 @@ namespace TwinInspector
                 var (yaw, t) = Icp(index, sample, startYaw, startT, !floorKnown);
                 // Height from the twin's own floor under the scan, not the space's datum: a room whose floor lies off the
                 // datum would otherwise sit too high or low, which walls do not notice but ceilings and the overlay do.
-                if (floorKnown) { var (offset, counted) = heights.Offset(floorSample, yaw, t, .6f); if (counted >= 50) t.y += offset; }
+                int floorPoints = 0;
+                if (floorKnown) { var (offset, counted) = heights.Offset(floorSample, yaw, t, .6f); floorPoints = counted; if (counted >= 50) t.y += offset; }
                 var (inliers, rms) = Evaluate(index, sample, yaw, t, sceneFloor);
                 var (ceilingShare, ceilingPoints) = heights.Ceiling(ceiling, yaw, t);
-                refined.Add((yaw, t, inliers, rms, ceilingShare, ceilingPoints, Score(inliers, ceilingShare, ceilingPoints, ceiling.Count)));
+                refined.Add((yaw, t, inliers, rms, ceilingShare, ceilingPoints, Score(inliers, ceilingShare, ceilingPoints, ceiling.Count), floorPoints));
             }
             // When no candidate's ceiling agrees at all, the twin's ceiling differs from the room (suspended ceiling, lamps,
             // ducts) or was not captured: then the ceiling cannot tell candidates apart and must not count against them.
@@ -252,7 +348,7 @@ namespace TwinInspector
                 if (Distinct(r.yaw, r.t, pick.yaw, pick.t) && (!kept || Near(r.yaw, r.t))) runnerUp = Math.Max(runnerUp, r.score);
             result.Found = true; result.Yaw = Mathf.Repeat(pick.yaw + Mathf.PI, 2 * Mathf.PI) - Mathf.PI; result.Translation = pick.t;
             result.Inliers = pick.inliers; result.Rms = pick.rms; result.Ambiguity = runnerUp > 0 ? pick.score / runnerUp : 10;
-            result.Ceiling = pick.ceiling; result.CeilingPoints = result.CeilingIgnored ? 0 : pick.ceilingPoints;
+            result.Ceiling = pick.ceiling; result.CeilingPoints = result.CeilingIgnored ? 0 : pick.ceilingPoints; result.FloorPoints = pick.floorPoints;
             result.KeptCurrent = kept && pick.score < bestScore - 1e-4f;
             result.Constraint = Constraint(index, sample, pick.yaw, pick.t, sceneFloor);
             return result;
@@ -319,15 +415,16 @@ namespace TwinInspector
 
         static bool Near(float yaw, Vector3 t) => Mathf.Abs(Mathf.DeltaAngle(0, yaw * Mathf.Rad2Deg)) <= NearYaw * Mathf.Rad2Deg && new Vector2(t.x, t.z).magnitude <= NearDistance;
 
-        static bool Structural(Vector3 p, Vector3 n, float floor) => Mathf.Abs(n.y) < .3f && p.y > floor + WallBandLow;
-
-        /// <summary>Drops low vertical surfaces (furniture, people's legs, boxes); keeps floors and walls above the band.</summary>
+        /// <summary>Drops vertical surfaces that are not floor-to-2 m walls (furniture, people's legs, boxes); keeps the rest.</summary>
         static Cloud Structure(Cloud scene, float floor)
         {
-            var p = new List<Vector3>(); var q = new List<Vector3>();
+            var p = new List<Vector3>(); var q = new List<Vector3>(); var w = new List<bool>();
             for (int i = 0; i < scene.Count; i++)
-                if (Mathf.Abs(scene.Normals[i].y) >= .3f || scene.Points[i].y > floor + WallBandLow) { p.Add(scene.Points[i]); q.Add(scene.Normals[i]); }
-            return new Cloud { Points = p.ToArray(), Normals = q.ToArray() };
+            {
+                bool wall = Wall(scene, i, floor);
+                if (!WallColumns.Vertical(scene.Normals[i]) || wall) { p.Add(scene.Points[i]); q.Add(scene.Normals[i]); w.Add(wall); }
+            }
+            return new Cloud { Points = p.ToArray(), Normals = q.ToArray(), Walls = w.ToArray() };
         }
 
         /// <summary>Weaker over stronger eigenvalue of Σ n·nᵀ (horizontal parts) over matched wall points.</summary>
@@ -336,7 +433,7 @@ namespace TwinInspector
             double a = 0, b = 0, c = 0;
             for (int i = 0; i < scene.Count; i++)
             {
-                if (!Structural(scene.Points[i], scene.Normals[i], sceneFloor)) continue;
+                if (!Wall(scene, i, sceneFloor)) continue;
                 var p = Rotate(scene.Points[i], yaw) + t;
                 if (!twin.Nearest(p, .1f, out var q, out var n) || Mathf.Abs(Vector3.Dot(n, p - q)) >= .05f || Mathf.Abs(n.y) >= .3f) continue;
                 a += n.x * n.x; b += n.x * n.z; c += n.z * n.z;
@@ -352,9 +449,9 @@ namespace TwinInspector
         {
             if (cloud.Count <= max) return cloud;
             int step = Mathf.CeilToInt(cloud.Count / (float)max), n = (cloud.Count + step - 1) / step;
-            var p = new Vector3[n]; var q = new Vector3[n];
-            for (int i = 0, j = 0; i < cloud.Count && j < n; i += step, j++) { p[j] = cloud.Points[i]; q[j] = cloud.Normals[i]; }
-            return new Cloud { Points = p, Normals = q };
+            var p = new Vector3[n]; var q = new Vector3[n]; var w = cloud.Walls != null && cloud.Walls.Length == cloud.Count ? new bool[n] : null;
+            for (int i = 0, j = 0; i < cloud.Count && j < n; i += step, j++) { p[j] = cloud.Points[i]; q[j] = cloud.Normals[i]; if (w != null) w[j] = cloud.Walls[i]; }
+            return new Cloud { Points = p, Normals = q, Walls = w };
         }
 
         /// <summary>Point-to-plane ICP over (yaw, x, y, z); height is held unless the scene floor was not seen.</summary>
@@ -398,7 +495,7 @@ namespace TwinInspector
             int walls = 0, inliers = 0; double sum = 0;
             for (int i = 0; i < scene.Count; i++)
             {
-                if (!Structural(scene.Points[i], scene.Normals[i], sceneFloor)) continue;
+                if (!Wall(scene, i, sceneFloor)) continue;
                 walls++;
                 var p = Rotate(scene.Points[i], yaw) + t;
                 if (!twin.Nearest(p, .1f, out var q, out var n)) continue;
@@ -468,13 +565,13 @@ namespace TwinInspector
             {
                 float minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
                 for (int i = 0; i < twin.Count; i++)
-                    if (Wall(twin.Points[i], twin.Normals[i], floor))
+                    if (Wall(twin, i, floor))
                     { var p = twin.Points[i]; minX = Math.Min(minX, p.x); minZ = Math.Min(minZ, p.z); maxX = Math.Max(maxX, p.x); maxZ = Math.Max(maxZ, p.z); }
                 x0 = minX - 1; z0 = minZ - 1;
                 width = Math.Max(1, Mathf.CeilToInt((maxX - x0 + 1) / GridCell) + 1); depth = Math.Max(1, Mathf.CeilToInt((maxZ - z0 + 1) / GridCell) + 1);
                 var occupied = new bool[width, depth];
                 for (int i = 0; i < twin.Count; i++)
-                    if (Wall(twin.Points[i], twin.Normals[i], floor))
+                    if (Wall(twin, i, floor))
                         occupied[(int)((twin.Points[i].x - x0) / GridCell), (int)((twin.Points[i].z - z0) / GridCell)] = true;
                 // Ceiling heights count from each cell's own floor (the lowest horizontal surface within 1.5 m of the datum),
                 // since a room's floor can lie off the space's datum; the scan's ceiling counts from the scanned floor.
@@ -512,7 +609,7 @@ namespace TwinInspector
                 var cells = new HashSet<(int, int)>(); int minI = int.MaxValue, minJ = int.MaxValue;
                 for (int i = 0; i < scene.Count; i++)
                 {
-                    if (!Wall(scene.Points[i], scene.Normals[i], sceneFloor)) continue;
+                    if (!Wall(scene, i, sceneFloor)) continue;
                     var p = Rotate(scene.Points[i], yaw);
                     var c = (Mathf.FloorToInt(p.x / GridCell), Mathf.FloorToInt(p.z / GridCell));
                     cells.Add(c); minI = Math.Min(minI, c.Item1); minJ = Math.Min(minJ, c.Item2);

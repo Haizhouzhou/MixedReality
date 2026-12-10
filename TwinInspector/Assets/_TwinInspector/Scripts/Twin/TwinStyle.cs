@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.XR.ARFoundation;
 namespace TwinInspector
 {
@@ -8,7 +9,16 @@ namespace TwinInspector
     {
         TwinLoader loader; TwinRoot root; Camera viewer; ARCameraManager passthrough; DesignTokens tokens; GameObject grid;
         Mesh gridMesh; Vector3 lensCenter; float lastHit=-10,visibility;
+        float gridDatum, gridFloor=float.NaN, nextFloorProbe;
         bool hasLensCenter, scanView, selectionShown, captureVisible;
+        // Step-out fade (Twin view, demo day): the head's floor position when Twin was entered, its smoothed speed, and how much
+        // of the twin shows (1 solid, down to SafetyFloor with the room visible behind it).
+        Vector2 twinAnchor, lastHead; bool headKnown; float headSpeed, safety=1;
+        bool surfaceOpaque, surfaceKnown;
+        /// <summary>Step-out fade: from this far off the place where Twin view began (metres)...</summary>
+        public const float FadeStartM=.5f, FadeRangeM=.4f;
+        /// <summary>...down to this much twin, and at once when the head moves faster than FadeSpeed (m/s).</summary>
+        public const float SafetyFloor=.12f, FadeSpeed=.8f;
         public ViewMode Mode { get; private set; }=ViewMode.Overlay;
         public float Blend { get; private set; }=.45f;
         /// <summary>False (Colour) when a twin loads; the Technical line style is a choice in View.</summary>
@@ -19,12 +29,17 @@ namespace TwinInspector
         public Vector3 LensCenter => lensCenter;
         public float LensVisibility => visibility;
         public bool LensActive => Lens && Mode==ViewMode.Overlay;
+        /// <summary>Demo day: in Twin view the room fades back in when the wearer steps off the spot where Twin view began, or
+        /// moves fast, so nobody walks into a real column the 2022 model hides.</summary>
+        public bool SafetyFade { get; set; }
+        /// <summary>1 when the twin shows solid in Twin view; lower while the step-out fade shows the room.</summary>
+        public float Safety => safety;
         public void Initialize(TwinLoader twin,TwinRoot twinRoot,Camera camera,ARCameraManager cameraManager,DesignTokens design)
         {
             loader=twin; root=twinRoot; viewer=camera; passthrough=cameraManager; tokens=design; DatumZ=loader.Manifest.datum_z;
             grid=new GameObject("Metre floor grid",typeof(MeshFilter),typeof(MeshRenderer)); grid.transform.SetParent(root.transform,false);
             var lo=root.ToLocal(TwinRoot.Vector(loader.Manifest.region.min)); var hi=root.ToLocal(TwinRoot.Vector(loader.Manifest.region.max));
-            float y=DatumZ-root.Origin.z+.006f;
+            float y=DatumZ-root.Origin.z+.006f; gridDatum=y-.006f; gridFloor=float.NaN;
             gridMesh=new Mesh { name="Twin datum extent" }; gridMesh.vertices=new[]{new Vector3(lo.x,y,lo.z),new Vector3(hi.x,y,lo.z),new Vector3(hi.x,y,hi.z),new Vector3(lo.x,y,hi.z)};
             gridMesh.triangles=new[]{0,2,1,0,3,2}; gridMesh.RecalculateBounds(); grid.GetComponent<MeshFilter>().sharedMesh=gridMesh; grid.GetComponent<MeshRenderer>().sharedMaterial=tokens.GridMaterial;
             Apply();
@@ -33,6 +48,7 @@ namespace TwinInspector
         {
             var app=AppBootstrap.Instance;
             if(Mode==ViewMode.Twin && mode!=ViewMode.Twin) app?.Roam?.LeaveTwin();
+            if(mode==ViewMode.Twin && Mode!=ViewMode.Twin) { var head=viewer.transform.position; twinAnchor=new Vector2(head.x,head.z); headKnown=false; headSpeed=0; safety=1; }
             Mode=mode; if(mode==ViewMode.Twin) app?.Roam?.EnterTwin(); Apply();
             app?.Anchors?.SuspendForRoaming(mode==ViewMode.Twin);
             app?.Volume?.ShowSelected(); // each mode lights up only its own annotations
@@ -55,20 +71,56 @@ namespace TwinInspector
         {
             if(!loader || !viewer) return; // the camera can go first when the app quits
             loader.SetVisible((Mode!=ViewMode.Passthrough || selectionShown || captureVisible) && (!scanView || captureVisible)); loader.SetLens(LensActive); loader.SetTechnical(Technical);
-            if(passthrough) passthrough.enabled=!Application.isEditor && Mode!=ViewMode.Twin;
+            bool solid=Mode==ViewMode.Twin && safety>=.999f; // Twin view with nothing of the room shown
+            if(passthrough) passthrough.enabled=!Application.isEditor && !solid;
             viewer.clearFlags=CameraClearFlags.SolidColor;
-            viewer.backgroundColor=Mode==ViewMode.Twin?tokens.Paper2:Application.isEditor?new Color(.35f,.35f,.34f,1):Color.clear;
-            Shader.SetGlobalFloat("_TwinAlpha",Mode==ViewMode.Twin?1:Mode==ViewMode.Passthrough?0:Blend); Shader.SetGlobalFloat("_TwinTechnical",Technical?1:0);
+            viewer.backgroundColor=solid?tokens.Paper2:Application.isEditor?new Color(.35f,.35f,.34f,1):Color.clear;
+            Shader.SetGlobalFloat("_TwinAlpha",Mode==ViewMode.Twin?safety:Mode==ViewMode.Passthrough?0:Blend); Shader.SetGlobalFloat("_TwinTechnical",Technical?1:0);
+            SetSurfaceOpaque(solid);
             Shader.SetGlobalFloat("_TwinLensEnabled",LensActive?1:0);
+        }
+        /// <summary>The opaque fast path of Twin.shader (_TWIN_OPAQUE) while the twin hides the room completely: Geometry queue,
+        /// no blending and no clip(), so hidden fragments are rejected early. Anything see-through blends as before.</summary>
+        void SetSurfaceOpaque(bool opaque)
+        {
+            var material=loader.SurfaceMaterial;
+            if(!material || surfaceKnown && surfaceOpaque==opaque) return;
+            surfaceKnown=true; surfaceOpaque=opaque;
+            if(opaque) material.EnableKeyword("_TWIN_OPAQUE"); else material.DisableKeyword("_TWIN_OPAQUE");
+            material.renderQueue=(int)(opaque?RenderQueue.Geometry:RenderQueue.Transparent);
+            material.SetFloat("_SrcBlend",(float)(opaque?BlendMode.One:BlendMode.SrcAlpha));
+            material.SetFloat("_DstBlend",(float)(opaque?BlendMode.Zero:BlendMode.OneMinusSrcAlpha));
+        }
+        /// <summary>The step-out fade's target: solid on the spot, fading over FadeRangeM once FadeStartM away, and at once to
+        /// SafetyFloor while moving fast.</summary>
+        public static float SafetyTarget(float distance,float speed)
+            => speed>FadeSpeed?SafetyFloor:1-(1-SafetyFloor)*Mathf.SmoothStep(0,1,(distance-FadeStartM)/FadeRangeM);
+        void UpdateSafety()
+        {
+            var app=AppBootstrap.Instance;
+            float target=1;
+            if(SafetyFade && Mode==ViewMode.Twin && !(app && app.Roam && app.Roam.Moving))
+            {
+                float dt=Mathf.Max(Time.unscaledDeltaTime,1e-4f);
+                var p=viewer.transform.position; var head=new Vector2(p.x,p.z);
+                headSpeed=Mathf.Lerp(headSpeed,headKnown?Vector2.Distance(head,lastHead)/dt:0,1-Mathf.Exp(-dt/.2f)); lastHead=head; headKnown=true;
+                target=SafetyTarget(Vector2.Distance(head,twinAnchor),headSpeed);
+            }
+            float next=Mathf.MoveTowards(safety,target,Time.unscaledDeltaTime*3.5f);
+            if(Mathf.Approximately(next,safety)) return;
+            bool crossed=(safety>=.999f)!=(next>=.999f); safety=next;
+            if(crossed) Apply(); else if(Mode==ViewMode.Twin) Shader.SetGlobalFloat("_TwinAlpha",safety);
         }
         void LateUpdate()
         {
             if(!root) return;
+            UpdateSafety();
             Shader.SetGlobalMatrix("_WorldToTwin",root.WorldToTwinMatrix); Shader.SetGlobalFloat("_TwinDatum",DatumZ);
             var pipeline=UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
             Shader.SetGlobalFloat("_TwinOutlineScale",viewer.stereoEnabled && pipeline?pipeline.renderScale:1);
             var app=AppBootstrap.Instance;
             grid.SetActive(!scanView && (Mode==ViewMode.Twin || Mode==ViewMode.Overlay && app && app.Manual && app.Manual.Active));
+            if(grid.activeSelf) FollowFloor();
             if(LensActive && app && app.Input)
             {
                 var input=app.Input;
@@ -81,6 +133,22 @@ namespace TwinInspector
             }
             else visibility=0;
             Shader.SetGlobalVector("_TwinLens",new Vector4(lensCenter.x,lensCenter.y,lensCenter.z,LensRadius)); Shader.SetGlobalFloat("_TwinLensVisibility",visibility);
+        }
+        /// <summary>The grid lies on the twin's floor under the viewer, not on the space's datum: the datum is one height for the
+        /// whole space, but floors differ (HG E3: the corridor lies 0.42 m above the hall, so one of them had a floating grid).</summary>
+        void FollowFloor()
+        {
+            if(Time.unscaledTime>=nextFloorProbe)
+            {
+                nextFloorProbe=Time.unscaledTime+.25f;
+                var head=viewer.transform.position; float below=TwinRoot.FloorBelow(head);
+                float floor=float.IsNaN(below)?float.NaN:root.transform.InverseTransformPoint(new Vector3(head.x,below,head.z)).y;
+                if(!float.IsNaN(floor) && (float.IsNaN(gridFloor) || Mathf.Abs(floor-gridFloor)>.02f)) gridFloor=floor;
+            }
+            float target=float.IsNaN(gridFloor)?0:gridFloor-gridDatum;
+            var position=grid.transform.localPosition;
+            position.y=float.IsNaN(gridFloor) || Mathf.Abs(position.y-target)>.5f ? target : Mathf.MoveTowards(position.y,target,Time.unscaledDeltaTime*.5f);
+            grid.transform.localPosition=position;
         }
         void OnDestroy() { if(gridMesh) Destroy(gridMesh); if(grid) Destroy(grid); Shader.SetGlobalFloat("_TwinLensEnabled",0); }
     }
