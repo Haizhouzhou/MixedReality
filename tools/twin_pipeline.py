@@ -461,7 +461,7 @@ def manifest(args, cfg):
          "chunk_size_m": args.chunk, "lods": [{"level": i, "max_distance_m": [12, 30, 80][min(i, 2)]} for i in range(args.lods)],
          "tiles": tiles, "totals": {"triangles_lod0": total_tris, "bytes_lod0": total_lod0_bytes, "bytes": sum(sum(t["bytes"].values()) for t in tiles)},
          "generated_utc": datetime.now(timezone.utc).isoformat(), "tool_version": VERSION,
-         "attribution": f"LaMAR (ETH Zurich / Microsoft), {args.building} NavVis; derived decimated vertex-coloured geometry, CC BY-SA 4.0"}
+         "attribution": args.attribution or f"LaMAR (ETH Zurich / Microsoft), {args.building} NavVis; derived decimated vertex-coloured geometry, CC BY-SA 4.0"}
     atomic_json(args.out / "manifest.json", m)
     log(f"manifest: {len(tiles)} tiles; {total_tris:,} LOD0 triangles; {total_lod0_bytes/1e6:.2f} MB")
 
@@ -506,7 +506,8 @@ def main():
     parser.add_argument("--mesh", default=DEFAULT_MESH, help="Mesh PLY relative to --session, e.g. a cropped proc/meshes/entrance_hall.ply")
     parser.add_argument("--origin", default=",".join(f"{v:g}" for v in ORIGIN), help="Tile origin x,y,z in metres, or auto")
     parser.add_argument("--datum-z", type=float, default=0., help="Main floor height in twin metres; used for the preview slab and stored in the manifest")
-    parser.add_argument("--building", default="HGE", help="LaMAR building code used in source paths and attribution")
+    parser.add_argument("--building", default="HGE", help="Building code used in source paths and the default attribution (a LaMAR code for LaMAR scans)")
+    parser.add_argument("--attribution", help="Manifest attribution for scans that are not LaMAR; default: the LaMAR notice for --building")
     parser.add_argument("--chunk", type=float, default=10)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--target-ratio", type=float, default=.013)
