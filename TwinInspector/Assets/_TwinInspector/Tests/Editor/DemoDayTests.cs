@@ -179,5 +179,18 @@ namespace TwinInspector.Tests
             Assert.That(DemoPreferences.DefaultWallTop(new TwinSpace { id = "HG_E3_Hall" }, true), Is.EqualTo(2.4f).Within(1e-4f), "rater UI, poster panels");
             Assert.That(DemoPreferences.DefaultWallTop(new TwinSpace { id = "HG_E3_Hall" }, false), Is.EqualTo(AutoAligner.WallTopMin).Within(1e-4f));
         }
+
+        /// <summary>Foyer EO Nord's built-in marks are round pillars: a pinch at the near side of a pillar's foot plus one radius
+        /// along the line of sight finds its centre, at any heading; floor marks (radius 0) stay where they are pinched.</summary>
+        [Test] public void APinchAtAPillarsFootFindsItsCentre()
+        {
+            var centre = new Vector3(3, 0, 4); const float radius = .27f;
+            foreach (var eye in new[] { new Vector3(0, 1.6f, 0), new Vector3(6, 1.6f, 1), new Vector3(3, 1.6f, 9) })
+            {
+                var toward = centre - eye; toward.y = 0; var near = centre - toward.normalized * radius;
+                Assert.That(Vector3.Distance(LandmarkRestore.PastPillar(near, eye, radius), centre), Is.LessThan(1e-4f));
+            }
+            Assert.That(LandmarkRestore.PastPillar(centre, Vector3.zero, 0), Is.EqualTo(centre));
+        }
     }
 }

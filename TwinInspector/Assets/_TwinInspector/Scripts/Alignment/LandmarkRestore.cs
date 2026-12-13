@@ -13,6 +13,9 @@ namespace TwinInspector
         public float[] a_twin, b_twin;
         /// <summary>Where each mark is, for the operator (built-in marks: "A: front left corner of the pillar by the E3 doors").</summary>
         public string a_label, b_label;
+        /// <summary>Built-in marks may be round pillars, given by their centre and radius: the operator pinches the floor at the
+        /// near side of the pillar's foot, and the centre lies one radius further along the line of sight. 0 for a floor mark.</summary>
+        public float a_radius, b_radius;
 
         public bool ValidFor(string storage) => schema == "twin-landmarks/1" && space == storage && a_twin?.Length == 3 && b_twin?.Length == 3;
     }
@@ -30,6 +33,8 @@ namespace TwinInspector
         public const float MinSpacingM = 1;
         /// <summary>The two marks pinched to restore must be as far apart as when recorded, within this, or they are not the same marks.</summary>
         public const float SpacingToleranceM = .06f;
+        /// <summary>The same for pillars: a pinch at a pillar's foot lands a few cm off its nearest point.</summary>
+        public const float PillarToleranceM = .15f;
         /// <summary>Built-in marks ship beside the tiles (landmarks.json, measured on the scan), so a space can be aligned on its
         /// first launch without a headset scan. Marks recorded on the headset take precedence.</summary>
         public const string BuiltinFile = "landmarks.json";
@@ -82,7 +87,7 @@ namespace TwinInspector
             switch (Current)
             {
                 case Step.RecordA: case Step.RestoreA:
-                    first = point; markA = Mark(point); Current = Current == Step.RecordA ? Step.RecordB : Step.RestoreB; Status = "operator.landmarks.pinchB"; break;
+                    markA = Mark(point); first = Current == Step.RestoreA ? PastPillar(point, saved.a_radius) : point; Current = Current == Step.RecordA ? Step.RecordB : Step.RestoreB; Status = "operator.landmarks.pinchB"; break;
                 case Step.RecordB:
                     markB = Mark(point);
                     if (Flat(point - first) < MinSpacingM) { Status = "operator.landmarks.tooClose"; Current = Step.RecordA; ClearMarks(); break; }
@@ -91,10 +96,10 @@ namespace TwinInspector
                     DevLog.Write(FormattableString.Invariant($"Floor marks recorded: a={first:F3} b={point:F3} apart={Flat(point - first):F2}m twin a={app.Root.WorldToTwin(first):F3} b={app.Root.WorldToTwin(point):F3}"));
                     Current = Step.Idle; Status = "operator.landmarks.recorded"; break;
                 case Step.RestoreB:
-                    markB = Mark(point); Current = Step.Idle;
+                    markB = Mark(point); Current = Step.Idle; point = PastPillar(point, saved.b_radius);
                     var a = app.Root.ToLocal(TwinRoot.Vector(saved.a_twin)); var b = app.Root.ToLocal(TwinRoot.Vector(saved.b_twin));
                     float expected = Flat(b - a), found = Flat(point - first);
-                    if (Mathf.Abs(expected - found) > SpacingToleranceM)
+                    if (Mathf.Abs(expected - found) > (saved.a_radius > 0 || saved.b_radius > 0 ? PillarToleranceM : SpacingToleranceM))
                     {
                         DevLog.Write(FormattableString.Invariant($"Floor marks not restored: {found:F2} m apart, recorded {expected:F2} m"));
                         Status = "operator.landmarks.mismatch"; ClearMarks(); break;
@@ -124,6 +129,16 @@ namespace TwinInspector
         }
 
         static float Flat(Vector3 v) => new Vector2(v.x, v.z).magnitude;
+
+        /// <summary>A pillar's centre from a pinch at the near side of its foot: one radius further from the viewer, level.</summary>
+        Vector3 PastPillar(Vector3 pinched, float radius) => PastPillar(pinched, app.Viewer.transform.position, radius);
+
+        /// <summary><see cref="PastPillar(Vector3, float)"/> for a given eye position (pure, for tests).</summary>
+        public static Vector3 PastPillar(Vector3 pinched, Vector3 eye, float radius)
+        {
+            var away = pinched - eye; away.y = 0;
+            return radius <= 0 || away.sqrMagnitude < 1e-6f ? pinched : pinched + away.normalized * radius;
+        }
 
         /// <summary>The floor where the ray points: the headset's scene mesh, else the tracked floor plane.</summary>
         bool FloorPoint(Ray ray, out Vector3 point)
