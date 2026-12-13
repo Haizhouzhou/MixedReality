@@ -6,7 +6,8 @@ using UnityEngine;
 namespace TwinInspector.Tests
 {
     /// <summary>v1.14.0 demo day: the pure parts of the stand (wall height, fine steps around the operator, floor marks, the
-    /// fade to reality, the person filter and the 3D pick of a change).</summary>
+    /// fade to reality, the person filter and the 3D pick of a change); v1.16.1: the poster's step order, the fit line, the
+    /// hints raters see and the findings summary.</summary>
     public sealed class DemoDayTests
     {
         static uint Span(float low, float high)
@@ -191,6 +192,55 @@ namespace TwinInspector.Tests
                 Assert.That(Vector3.Distance(LandmarkRestore.PastPillar(near, eye, radius), centre), Is.LessThan(1e-4f));
             }
             Assert.That(LandmarkRestore.PastPillar(centre, Vector3.zero, 0), Is.EqualTo(centre));
+        }
+
+        static void InEnglish(System.Action test)
+        {
+            string saved = InteractionPreferences.Language, previous = L.Language;
+            try { L.Language = "en"; test(); }
+            finally { L.Language = previous; InteractionPreferences.Language = saved; L.ClearMissing(); }
+        }
+
+        /// <summary>v1.16.1: the rater steps follow the poster's columns (Scan, Align, What's new, Findings), on the strip too.</summary>
+        [Test] public void RaterStepsFollowThePoster()
+        {
+            CollectionAssert.AreEqual(new[] { "demoTwin", "demoOverlay", "demoChanges", "findings" }, InspectorUI.DemoSteps);
+            InEnglish(() =>
+            {
+                Assert.That(L.Get("demo.step.twin"), Is.EqualTo("01 / Scan"));
+                Assert.That(L.Get("demo.step.overlay"), Is.EqualTo("02 / Align"));
+                Assert.That(L.Get("demo.strip.scan") + " " + L.Get("demo.strip.align"), Is.EqualTo("SCAN ALIGN"));
+            });
+        }
+
+        /// <summary>The Align step says how the twin was placed and how well, and when it was moved by hand afterwards.</summary>
+        [Test] public void AlignStepNamesTheFit()
+        {
+            InEnglish(() =>
+            {
+                Assert.That(InspectorUI.FitText(true, "auto", .019f, .85f, false), Is.EqualTo("Fit: 1.9 cm on 85 % of the scanned walls (Auto align)."));
+                Assert.That(InspectorUI.FitText(true, "auto", .019f, .85f, true), Does.EndWith("then fine steps."));
+                Assert.That(InspectorUI.FitText(true, "marks", 0, 0, false), Is.EqualTo("Fit: two floor marks (two pillars)."));
+                Assert.That(InspectorUI.FitText(true, "", 0, 0, true), Is.EqualTo("Fit: saved alignment."), "placed another way, or before v1.16.1");
+                Assert.That(InspectorUI.FitText(false, "auto", .019f, .85f, false), Is.Empty, "not aligned");
+            });
+        }
+
+        /// <summary>Raters see clear changes of every kind, but of the faint hints only strong New ones.</summary>
+        [Test] public void RatersSeeClearChangesOfEveryKindButOnlyStrongNewHints()
+        {
+            Assert.That(ChangeCandidates.OffersHint(false, true, CandidateKind.New, true), Is.True);
+            Assert.That(ChangeCandidates.OffersHint(false, true, CandidateKind.New, false), Is.False);
+            Assert.That(ChangeCandidates.OffersHint(false, true, CandidateKind.Missing, true), Is.False);
+            Assert.That(ChangeCandidates.OffersHint(true, false, CandidateKind.Changed, true), Is.False, "New only");
+            Assert.That(ChangeCandidates.OffersHint(false, false, CandidateKind.Missing, false), Is.True, "Classic UI: every hint");
+        }
+
+        /// <summary>The Findings page counts the confirmed findings by kind and what the rater dismissed.</summary>
+        [Test] public void FindingsSummaryCountsKindsAndDismissed()
+        {
+            InEnglish(() => Assert.That(InspectorUI.FindingsSummary(new[] { AnnotationType.New, AnnotationType.New, AnnotationType.Missing, AnnotationType.Note }, 3),
+                Is.EqualTo("2 new \u00b7 1 missing \u00b7 0 moved \u00b7 3 dismissed")));
         }
     }
 }

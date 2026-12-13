@@ -108,6 +108,7 @@ namespace TwinInspector
                     app.Anchors.Detach();
                     var (position, rotation) = Solve(a, b, first, point);
                     app.Root.transform.SetPositionAndRotation(position, rotation);
+                    app.Anchors.NoteFit("marks");
                     DevLog.Write(FormattableString.Invariant($"Floor marks restored: moved {Vector3.Distance(before, position):F3} m, turned {Mathf.DeltaAngle(beforeYaw, rotation.eulerAngles.y):F2}°, spacing {found:F3}/{expected:F3} m"));
                     Status = "operator.landmarks.restored"; break;
             }

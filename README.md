@@ -2,7 +2,7 @@
 
 TwinInspector is a Unity application for inspecting a scanned building on Samsung Galaxy XR. It lays the building's 2022 digital twin over camera passthrough and aligns it to the room by hand, with surveyed markers or automatically from the headset's scene mesh. It finds where the room has changed since the scan, and stores inspection notes in the building's original coordinates. The same project runs in the Unity Editor with mouse and keyboard, and can replay a recorded headset walk.
 
-**Version 1.16.0** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
+**Version 1.16.1** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
 
 [Setup and development guide](TwinInspector/README.md) · [Development notes](TwinInspector/docs/DEVLOG.md) · [Space data releases](https://github.com/Haizhouzhou/MixedReality/releases)
 
@@ -31,9 +31,9 @@ The gear cell left of the strip opens **00 Setup**: switch space, Preferences (l
 
 ### Demo day (rater UI)
 
-From 1.14.0 the app starts in the rater UI for the demo-day stand; from 1.16.0 that is Foyer EO Nord, our 2 Dec 2026 scan of the venue. It opens that space without asking and shows a Start card, which works once the operator has aligned the space (from 1.16.0 two floor marks measured on the scan ship with it, so no headset scan is needed). The strip has four steps for a first-time wearer standing on a mat: **01 Overlay** (the scan as lines on the room, its date named), **02 Twin** (the scan alone, fading to the room when the wearer steps off), **03 What's new** (new objects are boxed; pinch one to select it, pinch again or Save to keep it, Undo for 5 s) and **04 Findings**. People standing around are not reported, and Missing objects are hidden unless the operator turns them on.
+From 1.14.0 the app starts in the rater UI for the demo-day stand; from 1.16.0 that is Foyer EO Nord, our 2 Dec 2026 scan of the venue. It opens that space without asking and shows a Start card, which works once the operator has aligned the space: Auto align from a short headset scan first, or the two floor marks measured on the scan, which ship with it. From 1.16.1 the strip follows the poster's four steps for a first-time wearer standing on a mat: **01 Scan** (the scan alone, its date named, fading to the room when the wearer steps off), **02 Align** (the scan as lines on the room, with the fit the operator got: centimetres and share of the walls for Auto align, or the floor marks), **03 What's new** (blue boxes for new objects, red for objects in the scan that are gone, yellow for moved ones; pinch one to select it, then Confirm or Dismiss it, Undo for 5 s) and **04 Findings** (the confirmed findings drawn in the scan, with a count of each kind and of the dismissed boxes). Of the fainter to-check boxes, only the strong ones for new objects are offered. People standing around are not reported, and the operator can hide Missing objects.
 
-Tapping the strip's left cell (it shows the version) asks first: **Switch** to the Classic UI, open the **Operator** page, or Cancel. Holding it for 2 s (or F12 in the Editor) still opens the operator pages directly: **Next rater** (export the findings and clear them), **Idle**, and **Set up**: Alignment (Auto align with walls counted above 2.4 m, so poster panels are ignored; fine steps around the operator; Snap to floor; Save), **Floor marks** (two taped marks that restore the alignment after a restart when anchors fail), Space, the people and missing toggles, Language, Performance and **Classic UI**, which switches back to the four sections above (and the same button switches to the rater UI again).
+Tapping the strip's left cell (it shows the version) asks first: **Switch** to the Classic UI, open the **Operator** page, or Cancel. Holding it for 2 s (or F12 in the Editor) still opens the operator pages directly: **Next rater** (export the findings, clear them and bring back dismissed boxes), **Idle**, and **Set up**: Alignment (Auto align with walls counted above the space's wall height, 2.2 m at Foyer EO Nord, so poster panels are ignored; fine steps around the operator; Snap to floor; Save), **Floor marks** (two taped marks that restore the alignment after a restart when anchors fail), Space, the people and missing toggles, Language, Performance and **Classic UI**, which switches back to the four sections above (and the same button switches to the rater UI again).
 
 ## Auto compare
 
@@ -99,21 +99,22 @@ The packaged hall demo loads when no external data is present. To replay a recor
 The app runs standalone on the headset. A computer is needed only to install it, transfer space data and fetch recordings or exports. Build the APK in Unity (File → Build Profiles → Android → Build), connect the headset with USB debugging enabled, and run:
 
 ```bash
-adb install -r TwinInspector-1.16.0.apk
+adb install -r TwinInspector-1.16.1.apk
 ```
 
 ```bash
 adb shell am start -n com.mrtwin.inspector/com.unity3d.player.UnityPlayerGameActivity
 ```
 
-Grant the camera, scene-understanding and hand-tracking permissions. The APK includes both demo-day foyers (HG E3 and E7 Hall) in full detail, reduced-detail HG Main Hall and CAB Main Hall, and the MobileSAM models for Select object, which the app installs into its storage on first start. Full-detail spaces are in the [`data-2026-12-02` release](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-12-02); see [Download space data](TwinInspector/README.md#download-space-data-from-github-releases).
+Grant the camera, scene-understanding and hand-tracking permissions. The APK includes Foyer EO Nord and E Nord 2026 (our 2026 scans) and both 2022 foyers (HG E3 and E7 Hall) in full detail, reduced-detail HG Main Hall and CAB Main Hall, and the MobileSAM models for Select object, which the app installs into its storage on first start. Full-detail spaces are in the [`data-2026-12-02` release](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-12-02); see [Download space data](TwinInspector/README.md#download-space-data-from-github-releases).
 
-The version is **1.16.0**, Android version code **26**. The APK is about 265 MB, over GitHub's 100 MB file limit, so share it as a release asset or file rather than committing it. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
+The version is **1.16.1**, Android version code **27**. The APK is about 265 MB, over GitHub's 100 MB file limit, so share it as a release asset or file rather than committing it. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
 
 ## Release history
 
 | Version | Changes |
 | --- | --- |
+| 1.16.1 | Demo steps in the poster's order (01 Scan, 02 Align, 03 What's new, 04 Findings); the Align step names the fit (Auto align centimetres and wall share, or floor marks); visitors see Missing and moved boxes as well as New, with to-check boxes only for new objects; Confirm or Dismiss a box, and Next rater brings dismissed boxes back; findings drawn in the scan with a count per kind |
 | 1.16.0 | Demo default Foyer EO Nord, the EO level of our 2026 stair scan (1.15.0 had shipped floor E under that name); built-in floor marks align it without a headset scan; Start waits for an alignment; texts name the scan date; wall height per space (2.2 m at EO); the demo space resets on update; space lists as pages of buttons instead of a scroll list |
 | 1.15.0 | Our 2 Dec 2026 NavVis + NKSR scans as full-detail spaces; `ReleaseBuild.Android` batch build |
 | 1.14.1 | A tap on the dock's left cell asks before switching between the rater and Classic UI and also opens the operator page; Setup has a Rater UI button; the 2 s hold stays as a fallback |

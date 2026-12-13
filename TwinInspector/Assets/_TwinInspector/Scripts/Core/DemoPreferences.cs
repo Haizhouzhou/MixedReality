@@ -10,7 +10,7 @@ namespace TwinInspector
     public static class DemoPreferences
     {
         const string ModeKey = "TwinInspector.demoMode", SpaceKey = "TwinInspector.demoSpace", SpaceVersionKey = "TwinInspector.demoSpaceVersion",
-            PeopleKey = "TwinInspector.demoPersonFilter", MissingKey = "TwinInspector.demoShowMissing", WallKeyPrefix = "TwinInspector.wallTopMin.";
+            PeopleKey = "TwinInspector.demoPersonFilter", MissingKey = "TwinInspector.demoShowMissing2", WallKeyPrefix = "TwinInspector.wallTopMin.";
 
         static Settings Config => AppBootstrap.Instance ? AppBootstrap.Instance.Config : Resources.Load<Settings>("Settings");
 
@@ -39,8 +39,9 @@ namespace TwinInspector
         /// <summary>Find changes ignores standing people (<see cref="ChangeDetector.Parameters.FilterPersonShapes"/>).</summary>
         public static bool PersonFilter { get => PlayerPrefs.GetInt(PeopleKey, 1) != 0; set { PlayerPrefs.SetInt(PeopleKey, value ? 1 : 0); PlayerPrefs.Save(); } }
 
-        /// <summary>Find changes also shows Missing and moved objects to raters (off: New only, <see cref="ChangeCandidates.NewOnly"/>).</summary>
-        public static bool ShowMissing { get => PlayerPrefs.GetInt(MissingKey, 0) != 0; set { PlayerPrefs.SetInt(MissingKey, value ? 1 : 0); PlayerPrefs.Save(); } }
+        /// <summary>What's new also shows Missing and moved objects to raters (off: New only, <see cref="ChangeCandidates.NewOnly"/>).
+        /// On by default from v1.16.1, under a new key, so the old default "off" kept by an update does not carry over.</summary>
+        public static bool ShowMissing { get => PlayerPrefs.GetInt(MissingKey, 1) != 0; set { PlayerPrefs.SetInt(MissingKey, value ? 1 : 0); PlayerPrefs.Save(); } }
 
         /// <summary>Wall height for Auto align in the open space (<see cref="AutoAligner.WallTopChoices"/>), kept per space: the
         /// operator's choice, else <see cref="DefaultWallTop"/>.</summary>

@@ -67,7 +67,8 @@ namespace TwinInspector
         public void RefreshLabels()
         {
             if(cells==null) return;
-            string[] labels=Demo?new[]{L.Get("demo.strip.overlay"),L.Format("demo.strip.twin0",app.UI.TwinYear),L.Get("demo.strip.changes"),L.Get("demo.strip.findings")}
+            // The rater steps read as the poster's columns (InspectorUI.DemoSteps): Scan, Align, What's new, Findings.
+            string[] labels=Demo?new[]{L.Get("demo.strip.scan"),L.Get("demo.strip.align"),L.Get("demo.strip.changes"),L.Get("demo.strip.findings")}
                 :new[]{L.Get("MODE"),L.Get("ALIGN"),L.Get("ANNOTATE"),L.Get("LIST")};
             for(int i=0;i<cells.Length;i++) cells[i].GetComponentInChildren<TMP_Text>().text=labels[i];
         }

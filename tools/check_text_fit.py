@@ -144,7 +144,7 @@ def main():
         check(f"{c} operator.walls0 (208 px)", t["operator.walls0"].replace("{0:0.0}", "2.4"), 184, 21, shrink_to=16)
         align = t["text.notAligned"] + " · " + t["operator.wallsAbove0"].replace("{0:0.0}", "2.4") + " · " + t["text.datum0F2M"].replace("{0:F2}", "-0.42")
         check(f"{c} operator align readout", align, 432, 12)
-        for key in ("demo.changes.save", "demo.undo", "demo.button.findings", "demo.findings.more", "demo.style.lines", "demo.style.colour",
+        for key in ("demo.changes.confirm", "demo.changes.dismiss", "demo.undo", "demo.button.findings", "demo.findings.more", "demo.style.lines", "demo.style.colour",
                     "button.stepCoarse", "button.stepFine", "button.cancel", "button.delete"):
             check(f"{c} {key} (208 px)", t[key], 184, 21, shrink_to=16)
         # Space lists (SpaceGrid): three spaces a page and a 208 px page button.
@@ -153,8 +153,12 @@ def main():
         check(f"{c} demo.start.notAligned", t["demo.start.notAligned"], 432, 12)
         # Bodies: lines of 432 px with slack for word wrap.
         check(f"{c} demo.start.body0 (four lines)", year("demo.start.body0"), 4 * 432 * .85, 18)
-        for key in ("demo.overlay.body0", "demo.twin.body0"):
-            check(f"{c} {key} (six lines)", year(key), 6 * 432 * .85, 18)
+        check(f"{c} demo.twin.body0 (six lines)", year("demo.twin.body0"), 6 * 432 * .85, 18)
+        # 02 Align: a four-line body above the fit line (two lines at 16 px), v1.16.1.
+        check(f"{c} demo.overlay.body0 (four lines)", year("demo.overlay.body0"), 4 * 432 * .85, 18)
+        for key in ("demo.fit.auto01", "demo.fit.autoAdjusted01", "demo.fit.marks", "demo.fit.marksAdjusted", "demo.fit.saved"):
+            check(f"{c} {key} (two lines)", t[key].replace("{0:0.0}", "12.5").replace("{1:0}", "100"), 2 * 432 * .85, 16)
+        check(f"{c} demo.findings.summary0123", t["demo.findings.summary0123"].replace("{0}", "12").replace("{1}", "12").replace("{2}", "12").replace("{3}", "12"), 432, 16)
         # UI switch confirmation (a plain press on the left cell, or Setup > Rater UI): heading, body, three 144 px buttons.
         for key in ("uiSwitch.toClassic.heading", "uiSwitch.toRater.heading"):
             check(f"{c} {key} heading", t[key], 432, 24, "semibold")
@@ -165,8 +169,9 @@ def main():
         # Classic Setup bottom row: Guide 100, Diagnostics 120, Rater UI 108, Close 104 px.
         for key, button in (("button.guide", 100), ("button.diagnostics", 120), ("uiSwitch.raterShort", 108), ("button.close", 104)):
             check(f"{c} setup {key} ({button} px)", t[key], button - 24, 21, shrink_to=16)
-        selected = t["demo.changes.selected01"].replace("{0}", "0.6 × 0.4 × 0.8 m").replace("{1:0.0}", "12.5")
-        check(f"{c} demo.changes.selected01 (four lines)", selected, 4 * 432 * .85, 18)
+        kind = max((t[k] for k in ("demo.kind.new", "demo.kind.missing", "demo.kind.changed")), key=len)
+        selected = t["demo.changes.selected012"].replace("{0}", kind).replace("{1}", "0.6 × 0.4 × 0.8 m").replace("{2:0.0}", "12.5")
+        check(f"{c} demo.changes.selected012 (four lines)", selected, 4 * 432 * .85, 18)
         for key in ("demo.changes.saved0", "demo.changes.hint", "demo.findings.empty", "operator.idle.body"):
             check(f"{c} {key} (four lines)", t[key].replace("{0:D2}", "12"), 4 * 432 * .85, 18)
         for key in ("demo.changes.progress0", "demo.changes.suspect", "demo.changes.preparing"):

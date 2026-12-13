@@ -32,6 +32,13 @@ namespace TwinInspector
         /// <summary>Demo day: only New changes, and New hints that still differ seen from close by (strong). A poster panel
         /// standing in front of the old wall also hides it, which would show a confusing Missing box behind it.</summary>
         public bool NewOnly { get => newOnly; set { if (newOnly == value) return; newOnly = value; Rebuild(); } }
+        /// <summary>Of the smaller "to check" hints, only strong New ones are offered (demo day: a first-time wearer sees clear
+        /// changes of every kind, but not the faint missing or moved hints meant for an inspector who walks).</summary>
+        public bool StrongNewHintsOnly { get => strongNewHintsOnly; set { if (strongNewHintsOnly == value) return; strongNewHintsOnly = value; Rebuild(); } }
+        bool strongNewHintsOnly;
+
+        /// <summary>Whether a hint is offered under these switches (pure, for tests).</summary>
+        public static bool OffersHint(bool newOnly, bool strongNewOnly, CandidateKind kind, bool strong) => !(newOnly || strongNewOnly) || kind == CandidateKind.New && strong;
         bool newOnly;
         public event Action Changed;
 
@@ -82,7 +89,7 @@ namespace TwinInspector
                 foreach (var hint in hints)
                 {
                     if (visible.Count >= 100) break;
-                    if (newOnly && (hint.Kind != CandidateKind.New || !hint.Strong)) continue;
+                    if (!OffersHint(newOnly, strongNewHintsOnly, hint.Kind, hint.Strong)) continue;
                     var change = AsChange(hint); if (Suppressed(change)) continue;
                     var c = Make(change); c.hint = true; c.strong = hint.Strong; visible.Add(c); changes[c.id] = change; HintCount++;
                 }

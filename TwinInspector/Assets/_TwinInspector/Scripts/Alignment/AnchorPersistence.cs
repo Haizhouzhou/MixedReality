@@ -21,6 +21,16 @@ namespace TwinInspector
         public string Status { get; private set; } = "Not aligned";
         /// <summary>True when a saved persistent anchor was found and tracked at start-up, so the twin is placed in the room.</summary>
         public bool PersistentRestored { get; private set; }
+        /// <summary>How the twin was last placed: "auto" (with <see cref="FitRmsM"/> and <see cref="FitInliers"/>), "marks", or
+        /// empty (another way, or not known). Kept with the saved alignment, so the demo's Align step can name it after a restart.</summary>
+        public string FitMethod { get; private set; } = "";
+        public float FitRmsM { get; private set; }
+        public float FitInliers { get; private set; }
+        /// <summary>The twin was moved by hand (fine steps, drag, floor snap) after <see cref="FitMethod"/> placed it.</summary>
+        public bool FitAdjusted { get; private set; }
+
+        /// <summary>Called by Auto align (on Confirm) and Floor marks (on Restore) right after they place the twin.</summary>
+        public void NoteFit(string method, float rmsM = 0, float inliers = 0) { FitMethod = method ?? ""; FitRmsM = rmsM; FitInliers = inliers; FitAdjusted = false; }
 
         public void Initialize(TwinRoot twin, ARAnchorManager anchors, string scanId)
         { root = twin; manager = anchors; scan = scanId; path = TwinPaths.SaveFile("alignment", scan); }
@@ -30,6 +40,7 @@ namespace TwinInspector
             state = JsonStore.Read<AlignmentState>(path);
             if (state == null || state.scan != scan || state.schema != "twin-alignment/1") return;
             ApplyFallback(state);
+            FitMethod = state.fit_method ?? ""; FitRmsM = state.fit_rms_m; FitInliers = state.fit_inliers; FitAdjusted = state.fit_adjusted;
             Status = "JSON pose restored · check alignment";
             if (Application.isEditor || manager?.subsystem == null || !manager.descriptor.supportsLoadAnchor || !Guid.TryParse(state.anchor_id, out var id))
             { DevLog.Write(Status); return; }
@@ -56,7 +67,9 @@ namespace TwinInspector
             root.transform.SetPositionAndRotation(TwinRoot.Vector(saved.position_world), Quaternion.Euler(0, new Quaternion(q[0], q[1], q[2], q[3]).eulerAngles.y, 0));
         }
 
-        public void Detach() => following = false;
+        /// <summary>Every alignment move starts here: the twin no longer follows the anchor, and a fit noted before is now
+        /// adjusted (Auto align and Floor marks note theirs again right after their move).</summary>
+        public void Detach() { following = false; FitAdjusted = true; }
 
         public async Task SaveAsync()
         {
@@ -68,7 +81,8 @@ namespace TwinInspector
                 var pose = new Pose(root.transform.position, Quaternion.Euler(0, root.transform.eulerAngles.y, 0));
                 var previousId = state?.anchor_id;
                 var previousAnchor = active;
-                state = new AlignmentState { scan = scan, position_world = TwinRoot.Array(pose.position), rotation_world_xyzw = new[] { pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w }, updated_utc = DateTime.UtcNow.ToString("O"), anchor_id = "" };
+                state = new AlignmentState { scan = scan, position_world = TwinRoot.Array(pose.position), rotation_world_xyzw = new[] { pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w }, updated_utc = DateTime.UtcNow.ToString("O"), anchor_id = "",
+                    fit_method = FitMethod, fit_rms_m = FitRmsM, fit_inliers = FitInliers, fit_adjusted = FitAdjusted };
                 // Save first: permission/runtime failures still retain a usable fallback.
                 JsonStore.Write(path, state);
                 Status = "Alignment saved · JSON fallback";
@@ -110,7 +124,7 @@ namespace TwinInspector
             saving = true;
             following = false;
             var previousId = state?.anchor_id; var previousAnchor = active;
-            state = null; active = null;
+            state = null; active = null; FitMethod = ""; FitRmsM = 0; FitInliers = 0; FitAdjusted = false;
             try
             {
                 foreach (var suffix in new[] { "", ".bak", ".pending" }) if (File.Exists(path + suffix)) File.Delete(path + suffix);

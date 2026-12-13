@@ -144,6 +144,7 @@ namespace TwinInspector
         {
             if (State != AutoAlignState.Review) return;
             State = AutoAlignState.Idle;
+            app.Anchors.NoteFit("auto", Result.Rms, Result.Inliers);
             await app.Anchors.SaveAsync();
             DevLog.Write("Auto alignment confirmed: " + app.Anchors.Status);
             Changed?.Invoke();

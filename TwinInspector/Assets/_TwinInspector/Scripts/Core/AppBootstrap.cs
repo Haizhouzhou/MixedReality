@@ -250,6 +250,7 @@ namespace TwinInspector
             Compare.ApplyProfile(demo, DemoPreferences.PersonFilter);
             Compare.ShowCoverageColours = !demo;
             Changes.NewOnly = demo && !DemoPreferences.ShowMissing;
+            Changes.StrongNewHintsOnly = demo;
         }
 
         /// <summary>Answer the start-up question; null or an unknown id opens the configured default space.</summary>

@@ -5,9 +5,10 @@ using UnityEngine;
 namespace TwinInspector
 {
     /// <summary>
-    /// Demo day (v1.14.0): a first-time wearer stands on a mat and uses four steps on the dock, 01 Overlay (the 2022 scan on the
-    /// room), 02 Twin (the 2022 scan alone), 03 Find changes (new objects light up; pinch one to select it, pinch it again or
-    /// press Save to keep it, Undo for 5 s) and 04 Findings (what they saved). Everything fragile happens before raters come,
+    /// Demo day: a first-time wearer stands on a mat and goes through the poster's four steps on the dock (v1.16.1): 01 Scan
+    /// (the twin alone), 02 Align (the twin as lines on the room, with how it was fitted), 03 What's new (new, missing and moved
+    /// objects are boxed; pinch one to select it, then Confirm or Dismiss it, Undo for 5 s) and 04 Findings (what they
+    /// confirmed, shown in the twin with a count by kind). Everything fragile happens before raters come,
     /// on operator pages that open from a 2 s hold on the dock's left cell: alignment (Auto align with a wall height, fine
     /// steps around the operator, two floor marks to restore it after a restart), Next rater (export and clear), Idle, and the
     /// switch back to the Classic UI. A plain press on the left cell asks first (uiSwitch): switch UI, operator page or cancel.
@@ -16,6 +17,8 @@ namespace TwinInspector
     {
         string lastSavedId; float undoUntil, noMeshSince = -1;
         string pendingDemoSpace;
+        /// <summary>Changes the current rater dismissed ("not a real change"); Next rater clears them.</summary>
+        int dismissedThisRater;
         /// <summary>The page the UI switch confirmation returns to on Cancel.</summary>
         string uiSwitchReturn = "setup";
         bool coarseOperator;
@@ -56,10 +59,13 @@ namespace TwinInspector
             return string.Format(System.Globalization.CultureInfo.InvariantCulture, format, day, months[month - 1], year, month);
         }
 
+        /// <summary>The rater steps in the poster's order: 01 Scan (Twin view), 02 Align (Overlay), 03 What's new, 04 Findings.</summary>
+        public static readonly string[] DemoSteps = { "demoTwin", "demoOverlay", "demoChanges", "findings" };
+
         /// <summary>A tool strip cell: the four rater steps, or the four Classic sections.</summary>
         public void StripPressed(int cell)
         {
-            string[] targets = DemoActive ? new[] { "demoOverlay", "demoTwin", "demoChanges", "findings" } : new[] { "mode", "align", "annotate", "list" };
+            string[] targets = DemoActive ? DemoSteps : new[] { "mode", "align", "annotate", "list" };
             Show(targets[Mathf.Clamp(cell, 0, 3)]);
         }
 
@@ -100,12 +106,10 @@ namespace TwinInspector
 
         static int? DemoStripIndex(string target)
         {
+            int step = System.Array.IndexOf(DemoSteps, target);
+            if (step >= 0) return step;
             switch (target)
             {
-                case "demoOverlay": return 0;
-                case "demoTwin": return 1;
-                case "demoChanges": return 2;
-                case "findings": return 3;
                 case "demoStart": return -1;
                 case "uiSwitch": case "idle": case "operator": case "operatorSetup": case "operatorAlign": case "operatorNudge": case "landmarks": case "operatorSpace": return ToolStrip.SetupIndex;
                 default: return null;
@@ -133,6 +137,9 @@ namespace TwinInspector
                     app.Compare.Enabled = false; app.Style.SetMode(ViewMode.Twin); app.Style.SetTechnical(false); break;
                 case "demoChanges":
                     app.Style.SetMode(ViewMode.Passthrough); app.Compare.Enabled = true; break;
+                case "findings":
+                    // The record in the scan it updates: the twin alone, with the confirmed findings drawn in it.
+                    app.Compare.Enabled = false; app.Style.SetMode(ViewMode.Twin); app.Style.SetTechnical(false); break;
                 case "operatorAlign": case "operatorNudge": case "landmarks":
                     app.Compare.Enabled = false; if (app.Style.Mode != ViewMode.Overlay) app.Style.SetMode(ViewMode.Overlay); break;
             }
@@ -176,6 +183,13 @@ namespace TwinInspector
             if (page != "demoChanges" && page != "findings") Show("findings"); else Render();
         }
 
+        /// <summary>"Not a real change": hidden for the rest of this rater's turn (Next rater brings it back).</summary>
+        void DismissSelectedChange()
+        {
+            if (app.Changes.Selected == null) return;
+            app.Changes.Dismiss(); dismissedThisRater++; Render();
+        }
+
         void SaveSelectedChange()
         {
             var saved = app.Changes.Confirm();
@@ -200,7 +214,28 @@ namespace TwinInspector
             app.Annotations.DeleteSelected(); Notify(L.Get("toast.annotationDeleted"));
         }
 
-        int NewCount() { int n = 0; foreach (var c in app.Changes.Candidates) if (c.kind == CandidateKind.New) n++; return n; }
+        /// <summary>"New object", "Gone since the scan" or "Moved object".</summary>
+        static string KindName(CandidateKind kind) => L.Get(kind == CandidateKind.Missing ? "demo.kind.missing" : kind == CandidateKind.Changed ? "demo.kind.changed" : "demo.kind.new");
+
+        /// <summary>How the twin was placed, for the Align step (pure, for tests): Auto align with its wall fit, the two floor
+        /// marks, or a saved alignment; "then fine steps" after a later move by hand. Empty while not aligned.</summary>
+        public static string FitText(bool aligned, string method, float rmsM, float inliers, bool adjusted)
+        {
+            if (!aligned) return "";
+            if (method == "auto") return L.Format(adjusted ? "demo.fit.autoAdjusted01" : "demo.fit.auto01", rmsM * 100, inliers * 100);
+            if (method == "marks") return L.Get(adjusted ? "demo.fit.marksAdjusted" : "demo.fit.marks");
+            return L.Get("demo.fit.saved");
+        }
+
+        string Fit => FitText(app.Anchors.Status != "Not aligned", app.Anchors.FitMethod, app.Anchors.FitRmsM, app.Anchors.FitInliers, app.Anchors.FitAdjusted);
+
+        /// <summary>Confirmed findings by kind (new, missing, moved) and the dismissed count, one line (pure, for tests).</summary>
+        public static string FindingsSummary(IEnumerable<AnnotationType> kinds, int dismissed)
+        {
+            int added = 0, missing = 0, moved = 0;
+            foreach (var kind in kinds) { if (kind == AnnotationType.New) added++; else if (kind == AnnotationType.Missing) missing++; else if (kind == AnnotationType.Changed) moved++; }
+            return L.Format("demo.findings.summary0123", added, missing, moved, dismissed);
+        }
 
         /// <summary>Called every frame: the room scan watch for the operator page, and the end of the Undo window.</summary>
         void DemoUpdate()
@@ -231,7 +266,7 @@ namespace TwinInspector
             // Not aligned yet: a line for the operator, who sets up before raters come.
             if (app.Anchors.Status == "Not aligned") panel.Text(L.Get("demo.start.notAligned"), 24, 184, 432, 20, DesignTokens.Label);
             // Raters start only on an aligned twin: an unaligned one sits at an arbitrary place and turn (AppBootstrap).
-            var start = panel.Button(L.Get("demo.start.button"), 24, 208, 432, () => Show("demoOverlay"), true);
+            var start = panel.Button(L.Get("demo.start.button"), 24, 208, 432, () => Show(DemoSteps[0]), true);
             start.interactable = app.Anchors.Status != "Not aligned";
             // A large first target (72 mm): the first thing a new wearer presses.
             ((RectTransform)start.transform).sizeDelta = new Vector2(432, 72);
@@ -245,10 +280,12 @@ namespace TwinInspector
             panel.Button(L.Get("demo.style.colour"), 248, 248, 208, () => { app.Style.SetTechnical(false); Render(); }, !app.Style.Technical);
         }
 
+        /// <summary>02 Align: the scan as lines on the room, and how it was fitted (the poster's Q2).</summary>
         void DemoOverlayPage()
         {
             panel.Header(L.Get("demo.step.overlay"), L.Format("demo.overlay.heading0", ScanDate));
-            panel.Text(L.Format("demo.overlay.body0", ScanDate), 24, 100, 432, 132, 18);
+            panel.Text(L.Format("demo.overlay.body0", ScanDate), 24, 100, 432, 96, 18);
+            panel.Text(Fit, 24, 200, 432, 40, 16);
             ViewStyleButtons();
         }
 
@@ -262,14 +299,14 @@ namespace TwinInspector
         void DemoChangesPage()
         {
             var candidate = app.Changes.Selected;
-            panel.Header(L.Get("demo.step.changes"), L.Format("demo.changes.heading0", ScanDate), L.Format("demo.changes.meta0", NewCount()));
+            panel.Header(L.Get("demo.step.changes"), L.Format("demo.changes.heading0", ScanDate), L.Format("demo.changes.meta0", app.Changes.Candidates.Count));
             liveText = panel.Text(ChangesReadout, 24, 100, 432, 44, 16); liveText.overflowMode = TextOverflowModes.Truncate;
             if (candidate != null)
             {
                 float distance = Vector3.Distance(app.Viewer.transform.position, candidate.CentroidWorld(app.Root));
-                panel.Text(L.Format("demo.changes.selected01", Size(candidate.extent_m), distance), 24, 152, 432, 88, 18);
-                panel.Button(L.Get("button.cancel"), 24, 248, 208, () => { app.Changes.Select(null); Render(); });
-                panel.Button(L.Get("demo.changes.save"), 248, 248, 208, SaveSelectedChange, true);
+                panel.Text(L.Format("demo.changes.selected012", KindName(candidate.kind), Size(candidate.extent_m), distance), 24, 152, 432, 88, 18);
+                panel.Button(L.Get("demo.changes.dismiss"), 24, 248, 208, DismissSelectedChange);
+                panel.Button(L.Get("demo.changes.confirm"), 248, 248, 208, SaveSelectedChange, true);
                 return;
             }
             if (UndoActive)
@@ -307,6 +344,8 @@ namespace TwinInspector
         {
             var items = new List<Annotation>(app.Annotations.Items);
             panel.Header(L.Get("demo.step.findings"), L.Get("demo.findings.heading"), L.Format("demo.findings.meta0", items.Count));
+            var kinds = new List<AnnotationType>(); foreach (var item in items) kinds.Add(item.Kind);
+            panel.Text(FindingsSummary(kinds, dismissedThisRater), 24, 220, 432, 24, 16);
             var rows = panel.Scroll(items.Count * 56);
             if (items.Count == 0) panel.Text(L.Get("demo.findings.empty"), 0, 0, 432, 112, 18, parent: rows);
             for (int n = 0; n < items.Count; n++)
@@ -372,13 +411,15 @@ namespace TwinInspector
         /// alignment and the loaded twin, and shows the start card for the next rater.</summary>
         void NextRater()
         {
-            int count = app.Annotations.Items.Count;
+            int count = app.Annotations.Items.Count, dismissed = dismissedThisRater;
             Run(async () =>
             {
                 if (count > 0) await AnnotationExporter.ExportAsync(app.Annotations);
                 app.Annotations.Clear(); app.Changes.Select(null); app.Compare.Enabled = false; app.Compare.ClearScan();
+                // What this rater dismissed comes back for the next one.
+                app.Changes.RestoreDismissed(); dismissedThisRater = 0;
                 lastSavedId = null; undoUntil = 0;
-                DevLog.Write("Next rater: " + count + " findings exported and cleared");
+                DevLog.Write("Next rater: " + count + " findings exported, " + dismissed + " changes dismissed, all cleared");
             }, () => { Show(Home); Notify(L.Format("operator.nextRater.done0", count)); });
         }
 
