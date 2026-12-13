@@ -12,7 +12,7 @@ TwinInspector is a Unity application for inspecting a scanned building on Samsun
 
 ## What it does
 
-- **Spaces.** At start the app asks which space to inspect: Foyer Nord E3 (HG E3 Hall), Foyer Süd E7 (HG E7 Hall), HG Main Hall, CAB Main Hall, CAB G Floor or CAB G Floor HD. Each space keeps its own alignment, annotations and dismissed changes.
+- **Spaces.** At start the app asks which space to inspect: Foyer 2026 and Foyer 2026 +1 (our 2026 NavVis scans of Foyer EO Nord and its upper floor), Foyer Nord E3 (HG E3 Hall), Foyer Süd E7 (HG E7 Hall), HG Main Hall, CAB Main Hall, CAB G Floor or CAB G Floor HD. Each space keeps its own alignment, annotations and dismissed changes.
 - **Views.** Reality, Twin or Overlay. Colour or Technical rendering, opacity, and a Lens that reveals the twin around the pointed surface. In Twin mode you can roam the model.
 - **Alignment.** Drag by hand, enter surveyed marker poses, adjust numerically, or use **Auto align**, which matches the scene mesh's walls, floor and ceiling to the twin. The result is kept relative to the room when the system recentres the view.
 - **Auto compare.** Walk with Compare on. The scene mesh is coloured by how much of each 1 m block has been scanned. Clear differences from the twin are boxed as Missing, New or Changed (moved). Smaller ones are marked **to check**. See [below](#auto-compare).
@@ -160,6 +160,8 @@ Raw scans, intermediate meshes, recordings and Unity caches are not in Git. The 
 The hall geometry is derived from the **LaMAR HGE** dataset by ETH Zurich and Microsoft, scan `navvis_2022-02-06_12.55.11`. Redistributed tiles keep **CC BY-SA 4.0**; the [bundled notice](TwinInspector/Assets/StreamingAssets/twins/HG_MainHall/LICENSE.txt) records the source and processing changes.
 
 The CAB entrance hall (`CAB_MainHall`) is derived from the **LaMAR CAB** dataset, scan `navvis_2022-06-25_11.14.36`; its [notice](TwinInspector/Assets/StreamingAssets/twins/CAB_MainHall/LICENSE.txt) records the same CC BY-SA 4.0 terms.
+
+Foyer 2026 (`HG_EO_FoyerNord`) and Foyer 2026 +1 (`HG_FoyerNord_Upper`) are our own NavVis scans of ETH Zurich HG, datasets `2026-12-02_10.24.48` and `2026-12-02_11.11.31`, with surfaces reconstructed by NKSR 1.0.3 ([`tools/nksr_reconstruct.py`](tools/nksr_reconstruct.py)). They are released under **CC BY 4.0**; the [bundled notice](tools/licences/NAVVIS_2026.txt) records the source and processing changes.
 
 The interface uses **Inter 4.1** by Rasmus Andersson and a subset of **Noto Sans SC**, both under the SIL Open Font License. Unity, Google XR and other dependency notices remain with their packages.
 
