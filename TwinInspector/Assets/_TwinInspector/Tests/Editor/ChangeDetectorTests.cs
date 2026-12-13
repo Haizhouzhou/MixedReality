@@ -288,6 +288,18 @@ namespace TwinInspector.Tests
             Assert.That(walk.Detector.AlignmentSuspect, Is.True, $"ratio {walk.Coverage.Summarize().Ratio:P0}");
         }
 
+        /// <summary>Dec 13 log: the gate closed at the first evaluation, with nothing in view yet, because every known block
+        /// counted, looked at or not. Only blocks viewed count now.</summary>
+        [Test] public void NothingInViewIsNotSuspect()
+        {
+            var walk = new Walk(Room(), Room(), demo: true);
+            walk.Detector.Evaluate(0);
+            var s = walk.Coverage.Summarize();
+            Assert.That(s.Known, Is.GreaterThanOrEqualTo(6), "enough twin blocks for the gate");
+            Assert.That(s.Viewed, Is.Zero);
+            Assert.That(walk.Detector.AlignmentSuspect, Is.False);
+        }
+
         [Test] public void ClearForgetsEverything()
         {
             var walk = new Walk(Room(), With(Room(), Cabinet));

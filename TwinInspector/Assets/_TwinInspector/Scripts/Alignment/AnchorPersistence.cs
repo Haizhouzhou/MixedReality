@@ -14,7 +14,10 @@ namespace TwinInspector
         ARAnchorManager manager;
         string scan, path;
         ARAnchor active;
-        bool following, saving;
+        bool following, forgetting;
+        /// <summary>Bumped by every save, move and forget: a persistent anchor that finishes saving after the twin was
+        /// saved again or moved holds an old pose and is dropped.</summary>
+        int generation;
         bool inspectionSuspended;
         public void SuspendForRoaming(bool value) { inspectionSuspended=value; if(!value && following) Follow(); }
         AlignmentState state;
@@ -69,60 +72,82 @@ namespace TwinInspector
 
         /// <summary>Every alignment move starts here: the twin no longer follows the anchor, and a fit noted before is now
         /// adjusted (Auto align and Floor marks note theirs again right after their move).</summary>
-        public void Detach() { following = false; FitAdjusted = true; }
+        public void Detach() { following = false; FitAdjusted = true; generation++; }
 
-        public async Task SaveAsync()
+        /// <summary>Saves the twin's pose at once (JSON) and returns, so Confirm and Save answer straight away. A persistent
+        /// anchor is then saved in the background: on Galaxy XR that save has timed out after 10 s with UnknownError on
+        /// most tries (DEVLOG), and the page used to wait for it with no sign that anything happened (device test, Dec 13).
+        /// When it does succeed for the pose still in place, the twin follows it from then on.</summary>
+        public Task SaveAsync()
         {
-            if (saving) return;
-            saving = true;
             following = false;
+            int mine = ++generation;
             try
             {
                 var pose = new Pose(root.transform.position, Quaternion.Euler(0, root.transform.eulerAngles.y, 0));
                 var previousId = state?.anchor_id;
-                var previousAnchor = active;
                 state = new AlignmentState { scan = scan, position_world = TwinRoot.Array(pose.position), rotation_world_xyzw = new[] { pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w }, updated_utc = DateTime.UtcNow.ToString("O"), anchor_id = "",
                     fit_method = FitMethod, fit_rms_m = FitRmsM, fit_inliers = FitInliers, fit_adjusted = FitAdjusted };
                 // Save first: permission/runtime failures still retain a usable fallback.
                 JsonStore.Write(path, state);
                 Status = "Alignment saved · JSON fallback";
+                DevLog.Write(Status);
                 if (!Application.isEditor)
                     DevLog.Write("Anchor save: manager=" + (manager ? (manager.enabled ? "enabled" : "disabled") : "none")
                         + " subsystem=" + (manager?.subsystem != null ? manager.subsystem.running ? "running" : "stopped" : "none")
                         + (manager?.subsystem != null ? " supportsSave=" + manager.descriptor.supportsSaveAnchor + " supportsLoad=" + manager.descriptor.supportsLoadAnchor + " supportsErase=" + manager.descriptor.supportsEraseAnchor : ""));
                 if (!Application.isEditor && manager?.subsystem != null && manager.descriptor.supportsSaveAnchor)
-                {
-                    var created = await manager.TryAddAnchorAsync(pose);
-                    DevLog.Write("Anchor save: add status=" + created.status + " anchor=" + (created.value ? created.value.trackingState.ToString() : "none"));
-                    if (created.status.IsSuccess() && created.value)
-                    {
-                        active = created.value;
-                        var saved = await manager.TrySaveAnchorAsync(active);
-                        DevLog.Write("Anchor save: save status=" + saved.status);
-                        if (!saved.status.IsSuccess()) { manager.TryRemoveAnchor(active); active = previousAnchor; }
-                        if (saved.status.IsSuccess())
-                        {
-                            state.anchor_id = saved.value.guid.ToString();
-                            JsonStore.Write(path, state);
-                            following = true; Status = "Persistent anchor saved";
-                            if (Guid.TryParse(previousId, out var oldId) && previousId != state.anchor_id && manager.descriptor.supportsEraseAnchor)
-                                await manager.TryEraseAnchorAsync(new SerializableGuid(oldId));
-                        }
-                        if (previousAnchor && previousAnchor != active) manager.TryRemoveAnchor(previousAnchor);
-                    }
-                }
-                DevLog.Write(Status);
+                    SaveAnchorInBackground(mine, pose, previousId);
             }
             catch (Exception error) { Status = "Saved locally · anchor unavailable"; DevLog.Write(Status + ": " + error.Message); }
-            finally { saving = false; }
+            return Task.CompletedTask;
+        }
+
+        async void SaveAnchorInBackground(int mine, Pose pose, string previousId)
+        {
+            var started = Time.realtimeSinceStartup;
+            try
+            {
+                var created = await manager.TryAddAnchorAsync(pose);
+                DevLog.Write("Anchor save: add status=" + created.status + " anchor=" + (created.value ? created.value.trackingState.ToString() : "none"));
+                if (!created.status.IsSuccess() || !created.value) return;
+                var anchor = created.value;
+                var saved = await manager.TrySaveAnchorAsync(anchor);
+                DevLog.Write($"Anchor save: save status={saved.status} after {Time.realtimeSinceStartup - started:F1} s");
+                if (!this) return;
+                if (!saved.status.IsSuccess())
+                {
+                    manager.TryRemoveAnchor(anchor);
+                    if (mine == generation) Status = "Saved locally · anchor unavailable";
+                    return;
+                }
+                if (mine != generation)
+                {
+                    // Saved again, moved or forgotten meanwhile: this anchor holds an old pose.
+                    manager.TryRemoveAnchor(anchor);
+                    if (manager.descriptor.supportsEraseAnchor) await manager.TryEraseAnchorAsync(saved.value);
+                    DevLog.Write("Anchor save: superseded by a later save or move, dropped");
+                    return;
+                }
+                var previousAnchor = active;
+                active = anchor;
+                state.anchor_id = saved.value.guid.ToString();
+                JsonStore.Write(path, state);
+                following = true; Status = "Persistent anchor saved";
+                DevLog.Write(Status);
+                if (previousAnchor && previousAnchor != active) manager.TryRemoveAnchor(previousAnchor);
+                if (Guid.TryParse(previousId, out var oldId) && previousId != state.anchor_id && manager.descriptor.supportsEraseAnchor)
+                    await manager.TryEraseAnchorAsync(new SerializableGuid(oldId));
+            }
+            catch (Exception error) { DevLog.Write("Anchor save: " + error.Message); }
         }
 
         /// <summary>Removes the saved pose and persistent anchor, so the space starts unaligned; the twin stays where it is.</summary>
         public async Task ForgetAsync()
         {
-            if (saving) return;
-            saving = true;
-            following = false;
+            if (forgetting) return;
+            forgetting = true;
+            following = false; generation++;
             var previousId = state?.anchor_id; var previousAnchor = active;
             state = null; active = null; FitMethod = ""; FitRmsM = 0; FitInliers = 0; FitAdjusted = false;
             try
@@ -137,7 +162,7 @@ namespace TwinInspector
                 DevLog.Write("Alignment forgotten");
             }
             catch (Exception error) { DevLog.Write("Forget alignment: " + error.Message); }
-            finally { saving = false; }
+            finally { forgetting = false; }
         }
 
         void Follow()

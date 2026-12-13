@@ -103,7 +103,7 @@ namespace TwinInspector
             var d = demo ? DemoCompareProfile.Detector(baseDetector) : baseDetector;
             d.FilterPersonShapes = demo && personFilter;
             coverage.P = p; detector.P = d; DemoProfile = demo;
-            DevLog.Write(FormattableString.Invariant($"Compare profile {(demo ? "demo" : "walking")}: confirm={p.ConfirmRangeM:F1}m view={p.ViewRangeM:F1}m rays={d.MinRays} persist={d.PersistS:F1}s surface={d.MinSurfaceM2:F2}m² people={(d.FilterPersonShapes ? "filtered" : "kept")}"));
+            DevLog.Write(FormattableString.Invariant($"Compare profile {(demo ? "demo" : "walking")}: confirm={p.ConfirmRangeM:F1}m view={p.ViewRangeM:F1}m rays={d.MinRays} persist={d.PersistS:F1}s surface={d.MinSurfaceM2:F2}m² people={(d.FilterPersonShapes ? "filtered" : "kept")} gate={d.GateRatio:P0}"));
             Changed?.Invoke();
         }
 
@@ -212,7 +212,7 @@ namespace TwinInspector
             if (enabledSetting && Time.unscaledTime - lastLog >= 10)
             {
                 lastLog = Time.unscaledTime; var s = coverage.Summarize();
-                DevLog.Write(FormattableString.Invariant($"Scan coverage blocks known={s.Known} scanned={s.Scanned} partial={s.Partial} ratio={s.Ratio:P0} no_twin={s.NoTwin} cells twin={coverage.TwinCells} in_view={coverage.InViewCells} covered={coverage.CoveredCells} observed={coverage.ObservedCells} seen={coverage.SeenCells} updates={updates} samples={samples} out_of_range={outOfRange} paused={PausedReason ?? "no"}"));
+                DevLog.Write(FormattableString.Invariant($"Scan coverage blocks known={s.Known} viewed={s.Viewed} scanned={s.Scanned} partial={s.Partial} ratio={s.Ratio:P0} no_twin={s.NoTwin} cells twin={coverage.TwinCells} in_view={coverage.InViewCells} covered={coverage.CoveredCells} observed={coverage.ObservedCells} seen={coverage.SeenCells} updates={updates} samples={samples} out_of_range={outOfRange} paused={PausedReason ?? "no"}"));
                 DevLog.Write(FormattableString.Invariant($"Scan changes new={Count(CandidateKind.New)} missing={Count(CandidateKind.Missing)} changed={Count(CandidateKind.Changed)} alignment_suspect={detector.AlignmentSuspect} cells present={detector.PresentCells} new={detector.NewCells} missing={detector.MissingCells} through={detector.ThroughCells} stopped={detector.StoppedCells}"));
             }
         }

@@ -511,8 +511,8 @@ namespace TwinInspector
         void ListPage()
         {
             int candidateCount=app.Changes.Candidates.Count;
-            // Only the annotations of this view mode (Reality, Twin; Overlay lists both), as on screen.
-            var items=new List<Annotation>();foreach(var a in app.Annotations.Items)if(a.VisibleIn(app.Style.Mode))items.Add(a);
+            // Every annotation, as every view shows them all (1.16.2).
+            var items=new List<Annotation>(app.Annotations.Items);
             panel.Header(L.Get("page.list.label"),L.Get("page.list.heading"),L.Format("meta.0D2Items1D2Cand",items.Count,candidateCount));
             var rows=panel.Scroll((items.Count+candidateCount)*56);
             if(items.Count+candidateCount==0) panel.Text(L.Get("text.selectAnnotateToMarkASurface"),0,0,432,56,parent:rows);

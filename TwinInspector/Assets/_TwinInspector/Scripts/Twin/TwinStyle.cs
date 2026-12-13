@@ -51,7 +51,7 @@ namespace TwinInspector
             if(mode==ViewMode.Twin && Mode!=ViewMode.Twin) { var head=viewer.transform.position; twinAnchor=new Vector2(head.x,head.z); headKnown=false; headSpeed=0; safety=1; }
             Mode=mode; if(mode==ViewMode.Twin) app?.Roam?.EnterTwin(); Apply();
             app?.Anchors?.SuspendForRoaming(mode==ViewMode.Twin);
-            app?.Volume?.ShowSelected(); // each mode lights up only its own annotations
+            app?.Volume?.ShowSelected(); // a twin object lights up only where the twin is drawn
         }
         public void SetBlend(float value) { Blend=Mathf.Clamp01(value); Apply(); }
         public void SetTechnical(bool value) { Technical=value; Apply(); }

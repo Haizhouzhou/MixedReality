@@ -54,7 +54,9 @@ namespace TwinInspector
             public float MinExtentM, MinBreadthM;
             public float PairDistanceM, PairSizeRatio;
             public int StableEvaluations, GraceEvaluations;
-            /// <summary>Alignment suspect: at least GateBlocks blocks known and under GateRatio of their in-view twin covered.</summary>
+            /// <summary>Alignment suspect: at least GateBlocks blocks viewed and under GateRatio of their in-view twin covered.
+            /// Until 1.16.2 every known block counted, viewed or not, so the gate closed before anything was seen (Dec 13 log:
+            /// the first evaluation had nothing in view and was already suspect).</summary>
             public float GateRatio;
             public int GateBlocks;
             /// <summary>Missing through the top of something against a wall: the ray goes down through a horizontal twin surface
@@ -363,7 +365,7 @@ namespace TwinInspector
             }
             dirty.Clear();
             var summary = coverage.Summarize();
-            AlignmentSuspect = summary.Known >= P.GateBlocks && summary.Ratio < P.GateRatio;
+            AlignmentSuspect = summary.Viewed >= P.GateBlocks && summary.Ratio < P.GateRatio;
 
             var found = new List<Change>(); var maybe = new List<Hint>(); Rejected.Clear();
             Cluster(newSince, CandidateKind.New, now, found, maybe);

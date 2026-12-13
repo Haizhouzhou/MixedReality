@@ -311,7 +311,9 @@ namespace TwinInspector
 
         /// <summary>UncheckedM2: unscanned blocks right next to a scanned or partly scanned one, where the wearer stopped
         /// short: no change can be claimed there.</summary>
-        public struct Summary { public int Known, Scanned, Partial, NoTwin, Unchecked; public float ScannedM2, PartialM2, UncheckedM2, Ratio; }
+        /// <summary>Known: blocks with enough twin, looked at or not. Viewed: those with at least MinTwin twin cells in view so
+        /// far, the only ones that say anything about the alignment.</summary>
+        public struct Summary { public int Known, Viewed, Scanned, Partial, NoTwin, Unchecked; public float ScannedM2, PartialM2, UncheckedM2, Ratio; }
         public Summary Summarize()
         {
             var s = new Summary(); int view = 0, cov = 0; float area = P.BlockM * P.BlockM;
@@ -321,6 +323,7 @@ namespace TwinInspector
                 if (state == BlockState.NoTwin) { s.NoTwin++; continue; }
                 if (state == BlockState.Unknown) continue;
                 s.Known++; view += b.InView; cov += b.Covered;
+                if (b.InView >= P.MinTwin) s.Viewed++;
                 if (state == BlockState.Scanned) { s.Scanned++; s.ScannedM2 += area; }
                 else if (state == BlockState.Partial) { s.Partial++; s.PartialM2 += area; }
             }

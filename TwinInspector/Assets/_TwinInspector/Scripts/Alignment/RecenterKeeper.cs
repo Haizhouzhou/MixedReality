@@ -7,7 +7,10 @@ using UnityEngine.XR.ARSubsystems;
 namespace TwinInspector
 {
     /// <summary>Keeps the twin fixed to the building when the system recenters the view (Galaxy XR: touch and hold the side
-    /// of the headset, or Quick Panel → Recenter). A recenter moves the whole tracking frame, so without this the twin would move with the user.
+    /// of the headset, or Quick Panel → Recenter, and on its own when the headset is taken off and put on again). A recenter
+    /// moves the whole tracking frame, so without this the twin would move with the user. On Galaxy XR it can also move the
+    /// system floor: on Dec 13 it rose by 0.98 m and later by 1.0 m (head 2.56 → 1.58 m, then 1.59 → 0.60 m above it), and
+    /// the twin floor, kept at its old height, ended up at the wearer's waist. So the height is followed too.
     /// The twin's pose is remembered relative to a world-locked session anchor; whenever that anchor jumps in Unity
     /// coordinates the twin is moved by the same yaw and translation. Any other change to the twin (alignment, nudges,
     /// roaming, a followed persistent anchor) simply becomes the new remembered pose.</summary>
@@ -49,8 +52,8 @@ namespace TwinInspector
             // Pause (as AnchorPersistence does) and re-check once the rig is back in the physical frame.
             if (app.Style && app.Style.Mode == ViewMode.Twin) { settledSince = -1; pending = true; return; }
             // During a system recenter the system UI is in front and the origin briefly leaves floor mode (the camera
-            // offset then jumps by Unity's 1.36 m default). Those intermediate poses are ignored: the remembered
-            // offset is kept and applied once, after everything has been stable for SettleSeconds.
+            // offset then jumps by Unity's 1.36 m default; seen on Dec 13 as head 2.95 m). Those intermediate poses are
+            // ignored: the remembered offset is kept and applied once, after everything has been stable for SettleSeconds.
             if (!Settled())
             {
                 if (settledSince >= 0) DevLog.Write("Recenter keeper: waiting for the system (" + TrackingSpace.Describe() + ")");
@@ -78,15 +81,15 @@ namespace TwinInspector
         bool Settled() => frame.trackingState == TrackingState.Tracking && Application.isFocused && TrackingSpace.SessionFocused
                           && app.Origin && app.Origin.CurrentTrackingOriginMode == TrackingOriginModeFlags.Floor;
 
-        /// <summary>Moves the twin horizontally and in yaw only: a recenter in floor mode never changes the floor height.</summary>
+        /// <summary>Moves the twin with the world-locked frame anchor: yaw, horizontal position and height (the system floor
+        /// can move in a recenter, see the class comment).</summary>
         void Apply(Transform root, Pose current, Pose target, string reason)
         {
-            target.position.y = current.position.y;
             if (!Same(target, current))
             {
                 float metres = Vector3.Distance(target.position, current.position), degrees = Quaternion.Angle(target.rotation, current.rotation);
                 if (reason != null || metres > LogMetres || degrees > LogDegrees)
-                { Compensations++; DevLog.Write($"Recenter compensated #{Compensations}{(reason != null ? " " + reason : "")}: moved twin {metres:F2} m, {degrees:F1}°"); }
+                { Compensations++; DevLog.Write($"Recenter compensated #{Compensations}{(reason != null ? " " + reason : "")}: moved twin {metres:F2} m (height {target.position.y - current.position.y:+0.00;-0.00} m), {degrees:F1}°"); }
                 root.SetPositionAndRotation(target.position, target.rotation);
                 current = target;
             }

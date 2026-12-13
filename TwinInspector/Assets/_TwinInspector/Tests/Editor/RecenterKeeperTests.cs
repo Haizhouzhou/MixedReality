@@ -28,5 +28,20 @@ namespace TwinInspector.Tests
             Pose Recenter(Pose p) => new Pose(turn * p.position + shift, turn * p.rotation);
             AssertPose(Recenter(twin), RecenterKeeper.Compose(Recenter(anchor), offset));
         }
+
+        /// <summary>Dec 13: a recenter also raised the system floor by 0.98 m (the head went from 2.56 to 1.58 m above it)
+        /// and turned the frame 60.7°. The frame anchor drops by as much, and the twin floor must drop with it, not stay at
+        /// the wearer's waist.</summary>
+        [Test] public void TwinFollowsTheSystemFloorWhenItMoves()
+        {
+            var anchor = new Pose(new Vector3(.3f, 2.56f, -.4f), Quaternion.Euler(0, 20, 0));
+            var twin = new Pose(new Vector3(-11.2f, .93f, 4.6f), Quaternion.Euler(0, 141, 0));
+            var offset = RecenterKeeper.Relative(anchor, twin);
+            var turn = Quaternion.Euler(0, 60.7f, 0); var shift = new Vector3(3.1f, -.98f, -3.5f);
+            Pose Recenter(Pose p) => new Pose(turn * p.position + shift, turn * p.rotation);
+            var kept = RecenterKeeper.Compose(Recenter(anchor), offset);
+            AssertPose(Recenter(twin), kept);
+            Assert.That(kept.position.y, Is.EqualTo(twin.position.y - .98f).Within(1e-4f), "the twin floor drops with the system floor");
+        }
     }
 }

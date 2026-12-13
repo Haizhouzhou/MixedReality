@@ -7,7 +7,7 @@ namespace TwinInspector.Tests
 {
     /// <summary>v1.14.0 demo day: the pure parts of the stand (wall height, fine steps around the operator, floor marks, the
     /// fade to reality, the person filter and the 3D pick of a change); v1.16.1: the poster's step order, the fit line, the
-    /// hints raters see and the findings summary.</summary>
+    /// hints raters see and the findings summary; v1.16.2: annotations in every view.</summary>
     public sealed class DemoDayTests
     {
         static uint Span(float low, float high)
@@ -241,6 +241,18 @@ namespace TwinInspector.Tests
         {
             InEnglish(() => Assert.That(InspectorUI.FindingsSummary(new[] { AnnotationType.New, AnnotationType.New, AnnotationType.Missing, AnnotationType.Note }, 3),
                 Is.EqualTo("2 new \u00b7 1 missing \u00b7 0 moved \u00b7 3 dismissed")));
+        }
+
+        /// <summary>v1.16.2: every view shows every annotation. On Dec 13 the Findings step (Twin view) showed none of the
+        /// findings confirmed in What's new (Reality), and a Remove made on the twin was gone in Reality.</summary>
+        [Test] public void AnnotationsShowInEveryView()
+        {
+            var reality = new Annotation { view = "reality" }; var twin = new Annotation { view = "twin" };
+            Assert.That(AnnotationVisuals.MarkerShown(reality, ViewMode.Twin, false), Is.True, "a finding from What's new, on the Findings step");
+            Assert.That(AnnotationVisuals.MarkerShown(twin, ViewMode.Passthrough, false), Is.True, "a Remove made on the twin, seen in Reality");
+            Assert.That(AnnotationVisuals.MarkerShown(twin, ViewMode.Twin, true), Is.True);
+            Assert.That(AnnotationVisuals.MarkerShown(twin, ViewMode.Overlay, false), Is.False, "a twin annotation still follows the lens in Overlay");
+            Assert.That(AnnotationVisuals.MarkerShown(null, ViewMode.Overlay, true), Is.False);
         }
     }
 }

@@ -2,7 +2,7 @@
 
 TwinInspector is a Unity application for inspecting a scanned building on Samsung Galaxy XR. It lays the building's 2022 digital twin over camera passthrough and aligns it to the room by hand, with surveyed markers or automatically from the headset's scene mesh. It finds where the room has changed since the scan, and stores inspection notes in the building's original coordinates. The same project runs in the Unity Editor with mouse and keyboard, and can replay a recorded headset walk.
 
-**Version 1.16.1** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
+**Version 1.16.2** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
 
 [Setup and development guide](TwinInspector/README.md) · [Development notes](TwinInspector/docs/DEVLOG.md) · [Space data releases](https://github.com/Haizhouzhou/MixedReality/releases)
 
@@ -99,7 +99,7 @@ The packaged hall demo loads when no external data is present. To replay a recor
 The app runs standalone on the headset. A computer is needed only to install it, transfer space data and fetch recordings or exports. Build the APK in Unity (File → Build Profiles → Android → Build), connect the headset with USB debugging enabled, and run:
 
 ```bash
-adb install -r TwinInspector-1.16.1.apk
+adb install -r TwinInspector-1.16.2.apk
 ```
 
 ```bash
@@ -108,12 +108,13 @@ adb shell am start -n com.mrtwin.inspector/com.unity3d.player.UnityPlayerGameAct
 
 Grant the camera, scene-understanding and hand-tracking permissions. The APK includes Foyer EO Nord and E Nord 2026 (our 2026 scans) and both 2022 foyers (HG E3 and E7 Hall) in full detail, reduced-detail HG Main Hall and CAB Main Hall, and the MobileSAM models for Select object, which the app installs into its storage on first start. Full-detail spaces are in the [`data-2026-12-02` release](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-12-02); see [Download space data](TwinInspector/README.md#download-space-data-from-github-releases).
 
-The version is **1.16.1**, Android version code **27**. The APK is about 265 MB, over GitHub's 100 MB file limit, so share it as a release asset or file rather than committing it. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
+The version is **1.16.2**, Android version code **28**. The APK is about 265 MB, over GitHub's 100 MB file limit, so share it as a release asset or file rather than committing it. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
 
 ## Release history
 
 | Version | Changes |
 | --- | --- |
+| 1.16.2 | From the 13 Dec headset log at Foyer EO Nord: the twin now follows the system floor when a recenter moves it (it rose by about 1 m twice when the headset was taken off and put on, leaving the twin floor at waist height); the compare gate counts only viewed blocks and stops at 20 % covered in the rater UI (a good alignment reached 22-47 %, the 50 % gate hid every change); every view shows every annotation (the Findings step in the Twin view showed none of the findings confirmed in Reality, and annotations made on the twin were hidden in Reality); Confirm and Save return at once after saving the pose, and the persistent anchor, which this headset mostly fails to save after 10 s, is saved in the background |
 | 1.16.1 | Demo steps in the poster's order (01 Scan, 02 Align, 03 What's new, 04 Findings); the Align step names the fit (Auto align centimetres and wall share, or floor marks); visitors see Missing and moved boxes as well as New, with to-check boxes only for new objects; Confirm or Dismiss a box, and Next rater brings dismissed boxes back; findings drawn in the scan with a count per kind |
 | 1.16.0 | Demo default Foyer EO Nord, the EO level of our 2026 stair scan (1.15.0 had shipped floor E under that name); built-in floor marks align it without a headset scan; Start waits for an alignment; texts name the scan date; wall height per space (2.2 m at EO); the demo space resets on update; space lists as pages of buttons instead of a scroll list |
 | 1.15.0 | Our 2 Dec 2026 NavVis + NKSR scans as full-detail spaces; `ReleaseBuild.Android` batch build |

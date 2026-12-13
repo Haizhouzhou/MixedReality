@@ -36,10 +36,8 @@ namespace TwinInspector
             AnnotationMarker best=null; Candidate bestCandidate=null; float bestScore=float.MaxValue;
             foreach(var marker in markers.Values)
             {
-                // Reality annotations in Reality mode, twin ones in Twin mode, both in Overlay. Reality annotations were hidden in
-                // Reality mode before (PlacementVisible needs the twin), so they seemed gone on a later visit (Dec 2).
-                var item=marker.Item;bool reality=item!=null&&item.Reality;
-                bool show=item!=null&&item.VisibleIn(app.Style.Mode)&&(reality||app.Style.PlacementVisible(marker.AnchorPosition));
+                var item=marker.Item;
+                bool show=MarkerShown(item,app.Style.Mode,app.Style.PlacementVisible(marker.AnchorPosition));
                 marker.gameObject.SetActive(show);if(!show)continue;
                 marker.Present(app.Viewer);
                 Rank(marker,null);
@@ -86,6 +84,11 @@ namespace TwinInspector
                 if(bestCandidate!=null)app.Changes.Select(bestCandidate);else store.Select(hovered.Id); app.Feedback.Confirm(); app.UI.Show("picker");
             }
         }
+        /// <summary>Every view shows every annotation, so a finding stays in sight when the view changes. A twin annotation
+        /// in Overlay still follows the twin (hidden outside the lens, or with the twin faded out); a reality one, and any
+        /// one in Reality mode, does not depend on the twin being drawn.</summary>
+        public static bool MarkerShown(Annotation item,ViewMode mode,bool twinDrawnThere)
+            => item!=null && (item.Reality || mode==ViewMode.Passthrough || twinDrawnThere);
         /// <summary>Metres added around a candidate's cells for pointing at it.</summary>
         const float BoxMargin=.05f;
         /// <summary>Where a ray first enters an axis-aligned box (slab test); a ray starting inside hits at 0.</summary>
