@@ -2,6 +2,22 @@
   "schema": "twin-spaces/1",
   "spaces": [
     {
+      "id": "HG_EO_FoyerNord",
+      "name": "Foyer 2026",
+      "building": "HGE",
+      "scan": "navvis_2026-12-02_10.24.48",
+      "packaged": true,
+      "full_packaged": true
+    },
+    {
+      "id": "HG_FoyerNord_Upper",
+      "name": "Foyer 2026 +1",
+      "building": "HGE",
+      "scan": "navvis_2026-12-02_11.11.31",
+      "packaged": true,
+      "full_packaged": true
+    },
+    {
       "id": "HG_E3_Hall",
       "name": "Foyer Nord E3",
       "building": "HGE",
@@ -43,13 +59,6 @@
       "name": "CAB G Floor HD",
       "building": "CAB",
       "scan": "navvis_2022-06-25_11.14.36",
-      "packaged": false
-    },
-    {
-      "id": "HG_EO_Nord_2026",
-      "name": "Foyer 2026",
-      "building": "HGE",
-      "scan": "navvis_2026-12-02",
       "packaged": false
     }
   ]

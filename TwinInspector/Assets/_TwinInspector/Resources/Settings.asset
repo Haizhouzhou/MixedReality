@@ -15,7 +15,7 @@ MonoBehaviour:
   editorDataPath: work/twin
   defaultSpace: HG_MainHall
   demoMode: 1
-  demoSpace: HG_E3_Hall
+  demoSpace: HG_EO_FoyerNord
   lodDistances:
   - 12
   - 30

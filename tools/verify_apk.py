@@ -11,7 +11,8 @@ def verify(apk):
     apk = Path(apk)
     # The SAM models (about 48 MB) are packaged since v1.13.1, and since v1.14.0 the two demo-day foyers in full detail (about
     # 75 MB), so the APK is shared as a release asset or file, not committed. The limit still catches an accidentally bloated build.
-    assert apk.stat().st_size < 240_000_000, "APK must remain below 240 MB"
+    # v1.15.0 adds our 2026 NavVis scans (HG_EO_FoyerNord, HG_FoyerNord_Upper) in full detail, about 65 MB: hence 280 MB.
+    assert apk.stat().st_size < 280_000_000, "APK must remain below 280 MB"
     assets = Path(__file__).resolve().parents[1] / "TwinInspector/Assets/StreamingAssets"
     source = assets / "twins"
     spaces = json.loads((source / "spaces.json").read_text(encoding="utf-8"))["spaces"]
@@ -61,7 +62,7 @@ def verify(apk):
               "sha256": digest.hexdigest(), "abis": sorted(abis), "demo_tiles": len(expected),
               "space_uncompressed_bytes": demo_bytes, "lods": sorted(lods),
               "full_packaged": [space["id"] for space in spaces if space.get("packaged") and space.get("full_packaged")],
-              "checks": ["ZIP CRC", "ARM64 IL2CPP", "exact source space GLB hashes", "full detail only for full_packaged spaces", "each LOD2 space <=15 MB, each full space <=48 MB", "APK <240 MB", "SAM models packaged with matching hashes", "no checkpoints or ONNX"]}
+              "checks": ["ZIP CRC", "ARM64 IL2CPP", "exact source space GLB hashes", "full detail only for full_packaged spaces", "each LOD2 space <=15 MB, each full space <=48 MB", "APK <280 MB", "SAM models packaged with matching hashes", "no checkpoints or ONNX"]}
     print(json.dumps(result, indent=2))
 
 

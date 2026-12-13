@@ -1,0 +1,4 @@
+Own NavVis scans of ETH Zurich HG, datasets hg_eo_foyer_nord_01-03-00 (2026-12-02_10.24.48) and hg_eo_foyer_nord_stair_02-03-00 (2026-12-02_11.11.31), by the TwinInspector team, ETH Zurich Mixed Reality 2026. NKSR 1.0.3 surface reconstruction.
+Changes: region cropping, centroid chunking, boundary-preserving quadric decimation, sampled vertex colours and axis conversion.
+Licence: CC BY 4.0.
+https://creativecommons.org/licenses/by/4.0/
