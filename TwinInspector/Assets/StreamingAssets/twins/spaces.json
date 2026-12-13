@@ -2,18 +2,19 @@
   "schema": "twin-spaces/1",
   "spaces": [
     {
-      "id": "HG_EO_FoyerNord",
-      "name": "Foyer 2026",
-      "building": "HGE",
-      "scan": "navvis_2026-12-02_10.24.48",
-      "packaged": true,
-      "full_packaged": true
-    },
-    {
-      "id": "HG_FoyerNord_Upper",
-      "name": "Foyer 2026 +1",
+      "id": "HG_EO_Nord_2026",
+      "name": "Foyer EO Nord",
       "building": "HGE",
       "scan": "navvis_2026-12-02_11.11.31",
+      "packaged": true,
+      "full_packaged": true,
+      "wall_top_m": 2.2
+    },
+    {
+      "id": "HG_E_Nord_2026",
+      "name": "E Nord 2026",
+      "building": "HGE",
+      "scan": "navvis_2026-12-02_10.24.48",
       "packaged": true,
       "full_packaged": true
     },

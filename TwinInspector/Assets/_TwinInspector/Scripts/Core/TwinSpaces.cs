@@ -17,6 +17,10 @@ namespace TwinInspector
         /// <summary>With <see cref="packaged"/>: every level ships in the APK, not only LOD2 (the demo-day foyers, so one APK is
         /// all a headset needs). Data transferred to files/twin still takes precedence (<see cref="TwinPaths.Resolve"/>).</summary>
         public bool full_packaged;
+        /// <summary>Wall height for Auto align in this space (<see cref="AutoAligner.WallTopChoices"/>), until the operator chooses
+        /// another; 0 when spaces.json has none (then <see cref="DemoPreferences.WallTopMin"/> picks). Foyer EO Nord is 2.3 m high,
+        /// so its walls cannot reach the 2.4 m that keeps poster panels out in the taller foyers.</summary>
+        public float wall_top_m;
         /// <summary>File key for annotations, alignment and dismissals; spaces never share it, even when cut from one scan.</summary>
         public string Storage => id;
         /// <summary>Skip on the space choice: no twin at all, Reality mode only (e.g. testing at home, Dec 1). Not in

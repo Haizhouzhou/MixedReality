@@ -185,7 +185,7 @@ namespace TwinInspector
                 Compare=gameObject.AddComponent<ScanCompare>();Compare.Initialize(this);
                 Changes=gameObject.AddComponent<ChangeCandidates>();Changes.Initialize(this);
                 gameObject.AddComponent<CandidateVisuals>().Initialize(this);
-                Landmarks=gameObject.AddComponent<LandmarkRestore>();Landmarks.Initialize(this);
+                Landmarks=gameObject.AddComponent<LandmarkRestore>();await Landmarks.InitializeAsync(this,Loader.DataRoot,TwinPaths.PackagedRoot(Space),lifetime.Token);
                 Ready = true; Status = Space.name+(Loader.Manifest.demo ? " · built-in data" : " · Region "+Loader.Manifest.region.name+" · external data");
                 ApplyDemoServices();
                 EnsureUI();

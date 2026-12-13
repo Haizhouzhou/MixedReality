@@ -11,7 +11,7 @@ def verify(apk):
     apk = Path(apk)
     # The SAM models (about 48 MB) are packaged since v1.13.1, and since v1.14.0 the two demo-day foyers in full detail (about
     # 75 MB), so the APK is shared as a release asset or file, not committed. The limit still catches an accidentally bloated build.
-    # v1.15.0 adds our 2026 NavVis scans (HG_EO_FoyerNord, HG_FoyerNord_Upper) in full detail, about 65 MB: hence 280 MB.
+    # Our 2026 NavVis scans (v1.16.0: HG_EO_Nord_2026, HG_E_Nord_2026) ship in full detail, about 55 MB: hence 280 MB.
     assert apk.stat().st_size < 280_000_000, "APK must remain below 280 MB"
     assets = Path(__file__).resolve().parents[1] / "TwinInspector/Assets/StreamingAssets"
     source = assets / "twins"

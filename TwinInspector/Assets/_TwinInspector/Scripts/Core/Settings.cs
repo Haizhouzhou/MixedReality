@@ -13,9 +13,9 @@ namespace TwinInspector
         [SerializeField] string defaultSpace = "HG_MainHall";
         // Demo day (v1.14.0): start in the four-control rater UI, in this space, without the space and scan questions. The
         // operator page switches to the Classic UI or another space; those choices are kept (DemoPreferences).
-        // HG_EO_FoyerNord is our own 2 Dec 2026 NavVis scan of the demo venue, Foyer EO Nord (v1.15.0).
+        // HG_EO_Nord_2026 is the EO level of our 2 Dec 2026 NavVis stair scan: the demo venue, Foyer EO Nord (v1.16.0).
         [SerializeField] bool demoMode = true;
-        [SerializeField] string demoSpace = "HG_EO_FoyerNord";
+        [SerializeField] string demoSpace = "HG_EO_Nord_2026";
         [SerializeField] float[] lodDistances = { 12, 30, 80 };
         [SerializeField] int maxTriangles = 1200000;
         [SerializeField] int loadConcurrency = 2;

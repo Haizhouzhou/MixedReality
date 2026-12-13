@@ -1,4 +1,7 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
 using UnityEngine;
 
 namespace TwinInspector
@@ -8,6 +11,10 @@ namespace TwinInspector
     {
         public string schema = "twin-landmarks/1", space, recorded_utc;
         public float[] a_twin, b_twin;
+        /// <summary>Where each mark is, for the operator (built-in marks: "A: front left corner of the pillar by the E3 doors").</summary>
+        public string a_label, b_label;
+
+        public bool ValidFor(string storage) => schema == "twin-landmarks/1" && space == storage && a_twin?.Length == 3 && b_twin?.Length == 3;
     }
 
     /// <summary>
@@ -23,21 +30,39 @@ namespace TwinInspector
         public const float MinSpacingM = 1;
         /// <summary>The two marks pinched to restore must be as far apart as when recorded, within this, or they are not the same marks.</summary>
         public const float SpacingToleranceM = .06f;
+        /// <summary>Built-in marks ship beside the tiles (landmarks.json, measured on the scan), so a space can be aligned on its
+        /// first launch without a headset scan. Marks recorded on the headset take precedence.</summary>
+        public const string BuiltinFile = "landmarks.json";
         AppBootstrap app; string path; LandmarkDocument saved;
         Vector3 first; GameObject markA, markB;
         public Step Current { get; private set; }
         public bool HasSaved => saved != null;
+        /// <summary>The marks come with the space's data, not from a recording on this headset.</summary>
+        public bool Builtin { get; private set; }
+        /// <summary>"A: … · B: …" for the operator page, or empty when the marks have no labels.</summary>
+        public string Labels => saved == null || string.IsNullOrEmpty(saved.a_label) ? "" : "A: " + saved.a_label + (string.IsNullOrEmpty(saved.b_label) ? "" : "\nB: " + saved.b_label);
         /// <summary>The last outcome as a string key (Strings), for the operator page.</summary>
         public string Status { get; private set; } = "";
         public event Action Changed;
 
-        public void Initialize(AppBootstrap application)
+        public async Task InitializeAsync(AppBootstrap application, string dataRoot, string packagedRoot, CancellationToken token)
         {
             app = application;
             path = TwinPaths.SaveFile("alignment", app.Space.Storage + "-landmarks");
             saved = JsonStore.Read<LandmarkDocument>(path);
-            if (saved != null && (saved.schema != "twin-landmarks/1" || saved.space != app.Space.Storage || saved.a_twin?.Length != 3 || saved.b_twin?.Length != 3)) saved = null;
-            Status = saved != null ? "operator.landmarks.saved" : "operator.landmarks.none";
+            if (saved != null && !saved.ValidFor(app.Space.Storage)) saved = null;
+            if (saved == null)
+                foreach (var source in new[] { dataRoot, packagedRoot })
+                {
+                    if (source == null) continue;
+                    string json;
+                    try { json = await TwinPaths.ReadTextAsync(source, BuiltinFile, token); }
+                    catch (System.IO.IOException) { continue; } // most spaces have no built-in marks
+                    var builtin = JsonConvert.DeserializeObject<LandmarkDocument>(json);
+                    if (builtin == null || !builtin.ValidFor(app.Space.Storage)) { DevLog.Write("Built-in floor marks ignored: not for " + app.Space.Storage); continue; }
+                    saved = builtin; Builtin = true; break;
+                }
+            Status = saved == null ? "operator.landmarks.none" : Builtin ? "operator.landmarks.builtin" : "operator.landmarks.saved";
         }
 
         public void BeginRecord() { Current = Step.RecordA; Status = "operator.landmarks.pinchA"; ClearMarks(); Changed?.Invoke(); }
@@ -46,7 +71,7 @@ namespace TwinInspector
             if (saved == null) { Status = "operator.landmarks.none"; Changed?.Invoke(); return; }
             Current = Step.RestoreA; Status = "operator.landmarks.pinchA"; ClearMarks(); Changed?.Invoke();
         }
-        public void Cancel() { if (Current == Step.Idle) return; Current = Step.Idle; ClearMarks(); Status = saved != null ? "operator.landmarks.saved" : "operator.landmarks.none"; Changed?.Invoke(); }
+        public void Cancel() { if (Current == Step.Idle) return; Current = Step.Idle; ClearMarks(); Status = saved == null ? "operator.landmarks.none" : Builtin ? "operator.landmarks.builtin" : "operator.landmarks.saved"; Changed?.Invoke(); }
 
         void LateUpdate()
         {
@@ -62,7 +87,7 @@ namespace TwinInspector
                     markB = Mark(point);
                     if (Flat(point - first) < MinSpacingM) { Status = "operator.landmarks.tooClose"; Current = Step.RecordA; ClearMarks(); break; }
                     saved = new LandmarkDocument { space = app.Space.Storage, recorded_utc = DateTime.UtcNow.ToString("O"), a_twin = TwinRoot.Array(app.Root.WorldToTwin(first)), b_twin = TwinRoot.Array(app.Root.WorldToTwin(point)) };
-                    JsonStore.Write(path, saved);
+                    JsonStore.Write(path, saved); Builtin = false;
                     DevLog.Write(FormattableString.Invariant($"Floor marks recorded: a={first:F3} b={point:F3} apart={Flat(point - first):F2}m twin a={app.Root.WorldToTwin(first):F3} b={app.Root.WorldToTwin(point):F3}"));
                     Current = Step.Idle; Status = "operator.landmarks.recorded"; break;
                 case Step.RestoreB:

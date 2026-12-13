@@ -156,5 +156,28 @@ namespace TwinInspector.Tests
             Assert.That(AnnotationVisuals.BoxHit(new Vector3(0, 2.3f, 1.6f), new Vector3(1, 0, .2f).normalized, min, max, out _), Is.False, "over the top");
             Assert.That(AnnotationVisuals.BoxHit(new Vector3(0, 2.3f, 1.6f), new Vector3(-1, 0, -.4f).normalized, min, max, out _), Is.False, "behind the ray");
         }
+
+        /// <summary>The rater texts name the scan day, not the year: our NavVis scan was made 12 days before the demo.</summary>
+        [Test] public void RaterTextsNameTheScanDay()
+        {
+            var en = "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec".Split(',');
+            Assert.That(InspectorUI.FormatScanDate("navvis_2026-12-02_11.11.31", "{0} {1} {2}", en, "2026"), Is.EqualTo("2 Dec 2026"));
+            Assert.That(InspectorUI.FormatScanDate("navvis_2022-02-06_12.55.11", "{0}. {1} {2}", "Jan.,Feb.,März,Apr.,Mai,Juni,Juli,Aug.,Sep.,Okt.,Nov.,Dez.".Split(','), "2022"), Is.EqualTo("6. Feb. 2022"));
+            Assert.That(InspectorUI.FormatScanDate("navvis_2026-12-02_11.11.31", "{2}-{3:00}-{0:00}", "1,2,3,4,5,6,7,8,9,10,11,12".Split(','), "2026"), Is.EqualTo("2026-12-02"));
+            Assert.That(InspectorUI.FormatScanDate("none", "{0} {1} {2}", en, "2022"), Is.EqualTo("2022"), "no date in the name");
+        }
+
+        /// <summary>An update opens the new demo space even if the operator picked another one before (PlayerPrefs survive
+        /// adb install -r), and Foyer EO Nord's wall height fits its 2.3 m ceiling.</summary>
+        [Test] public void UpdateOpensTheNewDemoSpaceAndWallHeightIsPerSpace()
+        {
+            Assert.That(DemoPreferences.StoredSpace("HG_E3_Hall", "", "1.16.0", "HG_EO_Nord_2026"), Is.EqualTo("HG_EO_Nord_2026"), "chosen before v1.16");
+            Assert.That(DemoPreferences.StoredSpace("HG_E3_Hall", "1.15.0", "1.16.0", "HG_EO_Nord_2026"), Is.EqualTo("HG_EO_Nord_2026"));
+            Assert.That(DemoPreferences.StoredSpace("HG_E3_Hall", "1.16.0", "1.16.0", "HG_EO_Nord_2026"), Is.EqualTo("HG_E3_Hall"), "chosen in this version");
+            Assert.That(DemoPreferences.StoredSpace("", "1.16.0", "1.16.0", "HG_EO_Nord_2026"), Is.EqualTo("HG_EO_Nord_2026"));
+            Assert.That(DemoPreferences.DefaultWallTop(new TwinSpace { id = "HG_EO_Nord_2026", wall_top_m = 2.2f }, true), Is.EqualTo(2.2f).Within(1e-4f));
+            Assert.That(DemoPreferences.DefaultWallTop(new TwinSpace { id = "HG_E3_Hall" }, true), Is.EqualTo(2.4f).Within(1e-4f), "rater UI, poster panels");
+            Assert.That(DemoPreferences.DefaultWallTop(new TwinSpace { id = "HG_E3_Hall" }, false), Is.EqualTo(AutoAligner.WallTopMin).Within(1e-4f));
+        }
     }
 }

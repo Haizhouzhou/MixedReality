@@ -2,7 +2,7 @@
 
 TwinInspector is a Unity application for inspecting a scanned building on Samsung Galaxy XR. It lays the building's 2022 digital twin over camera passthrough and aligns it to the room by hand, with surveyed markers or automatically from the headset's scene mesh. It finds where the room has changed since the scan, and stores inspection notes in the building's original coordinates. The same project runs in the Unity Editor with mouse and keyboard, and can replay a recorded headset walk.
 
-**Version 1.14.1** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
+**Version 1.16.0** · Android XR · Unity 6000.3.26f1 · package `com.mrtwin.inspector`
 
 [Setup and development guide](TwinInspector/README.md) · [Development notes](TwinInspector/docs/DEVLOG.md) · [Space data releases](https://github.com/Haizhouzhou/MixedReality/releases)
 
@@ -12,7 +12,7 @@ TwinInspector is a Unity application for inspecting a scanned building on Samsun
 
 ## What it does
 
-- **Spaces.** At start the app asks which space to inspect: Foyer 2026 and Foyer 2026 +1 (our 2026 NavVis scans of Foyer EO Nord and its upper floor), Foyer Nord E3 (HG E3 Hall), Foyer Süd E7 (HG E7 Hall), HG Main Hall, CAB Main Hall, CAB G Floor or CAB G Floor HD. Each space keeps its own alignment, annotations and dismissed changes.
+- **Spaces.** At start the app asks which space to inspect: Foyer EO Nord and E Nord 2026 (our 2026 NavVis scans of the EO and E foyers around the E3 lecture hall), Foyer Nord E3 (HG E3 Hall, floor E, 2022), Foyer Süd E7 (HG E7 Hall), HG Main Hall, CAB Main Hall, CAB G Floor or CAB G Floor HD. Each space keeps its own alignment, annotations and dismissed changes.
 - **Views.** Reality, Twin or Overlay. Colour or Technical rendering, opacity, and a Lens that reveals the twin around the pointed surface. In Twin mode you can roam the model.
 - **Alignment.** Drag by hand, enter surveyed marker poses, adjust numerically, or use **Auto align**, which matches the scene mesh's walls, floor and ceiling to the twin. The result is kept relative to the room when the system recentres the view.
 - **Auto compare.** Walk with Compare on. The scene mesh is coloured by how much of each 1 m block has been scanned. Clear differences from the twin are boxed as Missing, New or Changed (moved). Smaller ones are marked **to check**. See [below](#auto-compare).
@@ -31,7 +31,7 @@ The gear cell left of the strip opens **00 Setup**: switch space, Preferences (l
 
 ### Demo day (rater UI)
 
-From 1.14.0 the app starts in the rater UI for the demo-day stand in Foyer EO Nord (HG E3 Hall): it opens that space without asking and shows a Start card. The strip has four steps for a first-time wearer standing on a mat: **01 Overlay** (the 2022 scan as lines on the room), **02 Twin** (the scan alone, fading to the room when the wearer steps off), **03 What's new** (new objects are boxed; pinch one to select it, pinch again or Save to keep it, Undo for 5 s) and **04 Findings**. People standing around are not reported, and Missing objects are hidden unless the operator turns them on.
+From 1.14.0 the app starts in the rater UI for the demo-day stand; from 1.16.0 that is Foyer EO Nord, our 2 Dec 2026 scan of the venue. It opens that space without asking and shows a Start card, which works once the operator has aligned the space (from 1.16.0 two floor marks measured on the scan ship with it, so no headset scan is needed). The strip has four steps for a first-time wearer standing on a mat: **01 Overlay** (the scan as lines on the room, its date named), **02 Twin** (the scan alone, fading to the room when the wearer steps off), **03 What's new** (new objects are boxed; pinch one to select it, pinch again or Save to keep it, Undo for 5 s) and **04 Findings**. People standing around are not reported, and Missing objects are hidden unless the operator turns them on.
 
 Tapping the strip's left cell (it shows the version) asks first: **Switch** to the Classic UI, open the **Operator** page, or Cancel. Holding it for 2 s (or F12 in the Editor) still opens the operator pages directly: **Next rater** (export the findings and clear them), **Idle**, and **Set up**: Alignment (Auto align with walls counted above 2.4 m, so poster panels are ignored; fine steps around the operator; Snap to floor; Save), **Floor marks** (two taped marks that restore the alignment after a restart when anchors fail), Space, the people and missing toggles, Language, Performance and **Classic UI**, which switches back to the four sections above (and the same button switches to the rater UI again).
 
@@ -99,7 +99,7 @@ The packaged hall demo loads when no external data is present. To replay a recor
 The app runs standalone on the headset. A computer is needed only to install it, transfer space data and fetch recordings or exports. Build the APK in Unity (File → Build Profiles → Android → Build), connect the headset with USB debugging enabled, and run:
 
 ```bash
-adb install -r TwinInspector-1.14.1.apk
+adb install -r TwinInspector-1.16.0.apk
 ```
 
 ```bash
@@ -108,12 +108,14 @@ adb shell am start -n com.mrtwin.inspector/com.unity3d.player.UnityPlayerGameAct
 
 Grant the camera, scene-understanding and hand-tracking permissions. The APK includes both demo-day foyers (HG E3 and E7 Hall) in full detail, reduced-detail HG Main Hall and CAB Main Hall, and the MobileSAM models for Select object, which the app installs into its storage on first start. Full-detail spaces are in the [`data-2026-12-02` release](https://github.com/Haizhouzhou/MixedReality/releases/tag/data-2026-12-02); see [Download space data](TwinInspector/README.md#download-space-data-from-github-releases).
 
-The version is **1.14.1**, Android version code **24**. The APK is about 200 MB, over GitHub's 100 MB file limit, so share it as a release asset or file rather than committing it. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
+The version is **1.16.0**, Android version code **26**. The APK is about 265 MB, over GitHub's 100 MB file limit, so share it as a release asset or file rather than committing it. `-r` keeps the app's data when the APK is signed with the same key. An APK built on another computer must replace an uninstalled app, which deletes its data.
 
 ## Release history
 
 | Version | Changes |
 | --- | --- |
+| 1.16.0 | Demo default Foyer EO Nord, the EO level of our 2026 stair scan (1.15.0 had shipped floor E under that name); built-in floor marks align it without a headset scan; Start waits for an alignment; texts name the scan date; wall height per space (2.2 m at EO); the demo space resets on update; space lists as pages of buttons instead of a scroll list |
+| 1.15.0 | Our 2 Dec 2026 NavVis + NKSR scans as full-detail spaces; `ReleaseBuild.Android` batch build |
 | 1.14.1 | A tap on the dock's left cell asks before switching between the rater and Classic UI and also opens the operator page; Setup has a Rater UI button; the 2 s hold stays as a fallback |
 | 1.14.0 | Demo day: rater UI (Start, Overlay, Twin, What's new, Findings) and a hidden operator page (Next rater, Idle, alignment with wall height, fine steps around the viewer, floor marks, Classic UI); both foyers in full detail in the APK, Foyer Nord (HG E3) by default; 72 Hz with a 500k triangle budget, opaque Twin view and tiles kept while standing; Twin fades to the room on stepping off; still-rater change thresholds (4 m) with a person filter and New only |
 | 1.13.1 | MobileSAM models packaged in the APK and installed on first start; `push_twin.ps1 -Models` removed |
@@ -161,7 +163,7 @@ The hall geometry is derived from the **LaMAR HGE** dataset by ETH Zurich and Mi
 
 The CAB entrance hall (`CAB_MainHall`) is derived from the **LaMAR CAB** dataset, scan `navvis_2022-06-25_11.14.36`; its [notice](TwinInspector/Assets/StreamingAssets/twins/CAB_MainHall/LICENSE.txt) records the same CC BY-SA 4.0 terms.
 
-Foyer 2026 (`HG_EO_FoyerNord`) and Foyer 2026 +1 (`HG_FoyerNord_Upper`) are our own NavVis scans of ETH Zurich HG, datasets `2026-12-02_10.24.48` and `2026-12-02_11.11.31`, with surfaces reconstructed by NKSR 1.0.3 ([`tools/nksr_reconstruct.py`](tools/nksr_reconstruct.py)). They are released under **CC BY 4.0**; the [bundled notice](tools/licences/NAVVIS_2026.txt) records the source and processing changes.
+Foyer EO Nord (`HG_EO_Nord_2026`, the EO level of dataset `2026-12-02_11.11.31`) and E Nord 2026 (`HG_E_Nord_2026`, dataset `2026-12-02_10.24.48`) are our own NavVis scans of ETH Zurich HG, with surfaces reconstructed by NKSR 1.0.3 ([`tools/nksr_reconstruct.py`](tools/nksr_reconstruct.py)). They are released under **CC BY 4.0**; the [bundled notice](tools/licences/NAVVIS_2026.txt) records the source and processing changes.
 
 The interface uses **Inter 4.1** by Rasmus Andersson and a subset of **Noto Sans SC**, both under the SIL Open Font License. Unity, Google XR and other dependency notices remain with their packages.
 

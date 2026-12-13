@@ -94,6 +94,7 @@ namespace TwinInspector
             // Before the twin loads only the space choice (and its Language page) or Setup can show.
             if (!app.Ready && !(app.ChoosingSpace && (target == "space" || target == "language")) && !(app.AskingScan && target == "scanConfirm"))
                 target = app.ChoosingSpace ? "space" : app.AskingScan ? "scanConfirm" : "setup";
+            if (target != page) spacePage = -1; // a space list opens on the page of the space in use
             if (page == "marker" && target != "marker" && app.Markers) app.Markers.Cancel();
             if (page == "auto" && target != "auto" && app.AutoAlign)
             {
@@ -580,6 +581,29 @@ namespace TwinInspector
             for(int i=0;i<codes.Length;i++){string code=codes[i];panel.Button(L.Get("language."+code),24+i%3*144,104+i/3*64,144,()=>L.Language=code,L.Language==code);}
             panel.Button(L.Get("button.back"),24,248,432,()=>Show(languageReturn));
         }
+        /// <summary>Page of a space list (<see cref="SpaceGrid"/>); -1 opens the page of the marked space.</summary>
+        int spacePage = -1;
+
+        /// <summary>
+        /// The space lists (start-up and operator) as large buttons in a 2 × 2 grid, never a scroll view: on a hand ray a pinch
+        /// that drifts a few pixels turns into a scroll drag and the row's click never fires (v1.15 on the headset). Up to four
+        /// spaces fill the grid; more show three at a time and the fourth button turns the page. Spaces without data are grey.
+        /// </summary>
+        void SpaceGrid(List<TwinSpace> spaces, Func<TwinSpace, bool> usable, TwinSpace marked, Action<TwinSpace> pick)
+        {
+            int perPage = spaces.Count <= 4 ? 4 : 3, pages = (spaces.Count + perPage - 1) / perPage;
+            if (spacePage < 0) spacePage = Mathf.Max(0, spaces.IndexOf(marked)) / perPage;
+            spacePage = Mathf.Clamp(spacePage, 0, pages - 1);
+            for (int k = 0; k < perPage; k++)
+            {
+                int i = spacePage * perPage + k; if (i >= spaces.Count) break;
+                var space = spaces[i];
+                var button = panel.Button(space.name, 24 + k % 2 * 224, 104 + k / 2 * 64, 208, () => pick(space), space == marked);
+                button.interactable = usable(space);
+            }
+            if (pages > 1) panel.Button(L.Format("button.moreSpaces01", spacePage + 1, pages), 248, 168, 208, () => { spacePage = (spacePage + 1) % pages; Render(); });
+        }
+
         void SpacePage()
         {
             // At start-up this answers the space question; once loaded it switches spaces after confirmation.
@@ -592,16 +616,8 @@ namespace TwinInspector
             // Greyed spaces have no packaged data and nothing transferred to this headset yet.
             string hint=available.Count<spaces.Count?L.Get("text.greyNoDataOnHeadset"):"";
             if(!switching) hint=L.Get("text.skipNoTwin")+(hint==""?"":" · "+hint);
-            if(spaces.Count<=4)
-            {
-                for(int i=0;i<spaces.Count;i++){var space=spaces[i];var button=panel.Button(space.name,24+i%2*224,104+i/2*64,208,()=>Pick(space),space==marked);button.interactable=available.Contains(space);}
-                if(hint!="") panel.Text(hint,24,224,432,20,DesignTokens.Label);
-            }
-            else
-            {
-                var rows=panel.Scroll(spaces.Count*56);
-                for(int i=0;i<spaces.Count;i++){var space=spaces[i];panel.Row(space.name+"\n"+space.building,i*56,()=>{ if(available.Contains(space)) Pick(space); else Notify(hint); },space==marked,rows);}
-            }
+            SpaceGrid(spaces,usable,marked,Pick);
+            if(hint!="") panel.Text(hint,24,224,432,20,DesignTokens.Label);
             if(switching) { panel.Button(L.Get("button.back"),24,248,432,()=>Show("setup")); return; }
             panel.Button(L.Get("button.language"),24,248,208,()=>{ languageReturn="space"; Show("language"); });
             panel.Button(L.Get("button.skip"),248,248,208,()=>app.ChooseSpace(null));

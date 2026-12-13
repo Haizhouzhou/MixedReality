@@ -42,6 +42,20 @@ namespace TwinInspector
             }
         }
 
+        /// <summary>The day of the space's scan, from its name (navvis_2026-12-02_…), in the UI language: "2 Dec 2026" (zh
+        /// "2026-12-02", the bundled Chinese subset has no 年月日). A scan made 12 days before the demo reads oddly as a year.</summary>
+        public string ScanDate => FormatScanDate(app && app.Space != null ? app.Space.scan : null, L.Get("date.dayMonthYear0123"), L.Get("date.months").Split(','), TwinYear);
+
+        /// <summary>{0} day, {1} month name from <paramref name="months"/>, {2} year, {3} month number (pure, for tests).</summary>
+        public static string FormatScanDate(string scan, string format, string[] months, string fallback)
+        {
+            var match = scan == null ? null : System.Text.RegularExpressions.Regex.Match(scan, @"(20\d\d)-(\d\d)-(\d\d)");
+            if (match == null || !match.Success || months == null || months.Length != 12) return fallback;
+            int year = int.Parse(match.Groups[1].Value), month = int.Parse(match.Groups[2].Value), day = int.Parse(match.Groups[3].Value);
+            if (month < 1 || month > 12) return fallback;
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, format, day, months[month - 1], year, month);
+        }
+
         /// <summary>A tool strip cell: the four rater steps, or the four Classic sections.</summary>
         public void StripPressed(int cell)
         {
@@ -213,10 +227,12 @@ namespace TwinInspector
         void DemoStartPage()
         {
             panel.Header(L.Get("demo.label"), L.Get("demo.start.heading"), app.Space.name);
-            panel.Text(L.Format("demo.start.body0", TwinYear), 24, 100, 432, 88, 18);
+            panel.Text(L.Format("demo.start.body0", ScanDate), 24, 100, 432, 88, 18);
             // Not aligned yet: a line for the operator, who sets up before raters come.
             if (app.Anchors.Status == "Not aligned") panel.Text(L.Get("demo.start.notAligned"), 24, 184, 432, 20, DesignTokens.Label);
+            // Raters start only on an aligned twin: an unaligned one sits at an arbitrary place and turn (AppBootstrap).
             var start = panel.Button(L.Get("demo.start.button"), 24, 208, 432, () => Show("demoOverlay"), true);
+            start.interactable = app.Anchors.Status != "Not aligned";
             // A large first target (72 mm): the first thing a new wearer presses.
             ((RectTransform)start.transform).sizeDelta = new Vector2(432, 72);
             ((RectTransform)start.transform.Find("Fill")).sizeDelta = new Vector2(430, 70);
@@ -231,22 +247,22 @@ namespace TwinInspector
 
         void DemoOverlayPage()
         {
-            panel.Header(L.Get("demo.step.overlay"), L.Format("demo.overlay.heading0", TwinYear));
-            panel.Text(L.Format("demo.overlay.body0", TwinYear), 24, 100, 432, 132, 18);
+            panel.Header(L.Get("demo.step.overlay"), L.Format("demo.overlay.heading0", ScanDate));
+            panel.Text(L.Format("demo.overlay.body0", ScanDate), 24, 100, 432, 132, 18);
             ViewStyleButtons();
         }
 
         void DemoTwinPage()
         {
-            panel.Header(L.Get("demo.step.twin"), L.Format("demo.twin.heading0", TwinYear));
-            panel.Text(L.Format("demo.twin.body0", TwinYear), 24, 100, 432, 132, 18);
+            panel.Header(L.Get("demo.step.twin"), L.Format("demo.twin.heading0", ScanDate));
+            panel.Text(L.Format("demo.twin.body0", ScanDate), 24, 100, 432, 132, 18);
             ViewStyleButtons();
         }
 
         void DemoChangesPage()
         {
             var candidate = app.Changes.Selected;
-            panel.Header(L.Get("demo.step.changes"), L.Format("demo.changes.heading0", TwinYear), L.Format("demo.changes.meta0", NewCount()));
+            panel.Header(L.Get("demo.step.changes"), L.Format("demo.changes.heading0", ScanDate), L.Format("demo.changes.meta0", NewCount()));
             liveText = panel.Text(ChangesReadout, 24, 100, 432, 44, 16); liveText.overflowMode = TextOverflowModes.Truncate;
             if (candidate != null)
             {
@@ -426,7 +442,8 @@ namespace TwinInspector
         {
             panel.Header(L.Get("operator.label"), L.Get("operator.floorMarks"), app.Space.name);
             liveText = panel.Text(L.Get(app.Landmarks.Status), 24, 100, 432, 24, 16, true);
-            panel.Text(L.Get("operator.landmarks.body"), 24, 128, 432, 112, 15);
+            string labels = app.Landmarks.Labels;
+            panel.Text(labels == "" ? L.Get("operator.landmarks.body") : labels, 24, 128, 432, 112, 15);
             panel.Button(L.Get("operator.landmarks.record"), 24, 248, 144, () => app.Landmarks.BeginRecord());
             var restore = panel.Button(L.Get("operator.landmarks.restore"), 168, 248, 144, () => app.Landmarks.BeginRestore(), true);
             restore.interactable = app.Landmarks.HasSaved;
@@ -439,13 +456,7 @@ namespace TwinInspector
             var spaces = app.Spaces.spaces; bool usable(TwinSpace s) => TwinPaths.Available(app.Config, s);
             var marked = app.Spaces.Find(pendingDemoSpace) ?? app.Space;
             panel.Header(L.Get("operator.label"), L.Get("page.space.heading"), app.Space.name);
-            var rows = panel.Scroll(spaces.Count * 56);
-            for (int i = 0; i < spaces.Count; i++)
-            {
-                var space = spaces[i];
-                panel.Row(space.name + "\n" + (usable(space) ? space.id : L.Get("text.greyNoDataOnHeadset")), i * 56,
-                    () => { if (usable(space)) { pendingDemoSpace = space.id; Render(); } }, space == marked, rows);
-            }
+            SpaceGrid(spaces, usable, marked, space => { pendingDemoSpace = space.id; Render(); });
             panel.Button(L.Get("button.back"), 24, 248, 208, () => Show("operatorSetup"));
             var target = app.Spaces.Find(pendingDemoSpace);
             var change = panel.Button(L.Get("button.switch"), 248, 248, 208, () =>

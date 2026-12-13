@@ -76,11 +76,12 @@ namespace TwinInspector.Tests
         }
 
         /// <summary>Demo day: the 2022 foyers (hall floor as datum, measured from the twin: 0.41 m and 0.38 m below the corridors) and
-        /// our 2026 NavVis scans of Foyer EO Nord and its upper floor ship in full detail, and the demo opens Foyer EO Nord.</summary>
+        /// our 2026 NavVis scans of Foyer EO Nord (the EO level of the stair scan, 2.3 m high) and Foyer E Nord ship in full
+        /// detail, and the demo opens Foyer EO Nord. v1.15 shipped E Nord under the EO name; the ceiling check is in the tile report.</summary>
         [Test] public void DemoFoyersShipInFullDetail()
         {
             var catalog = Packaged();
-            foreach (var (id, datum) in new[] { ("HG_E3_Hall", -.42f), ("HG_E7_Hall", -.38f), ("HG_EO_FoyerNord", -.85f), ("HG_FoyerNord_Upper", 4.25f) })
+            foreach (var (id, datum) in new[] { ("HG_EO_Nord_2026", 1.63f), ("HG_E_Nord_2026", -.85f), ("HG_E3_Hall", -.42f), ("HG_E7_Hall", -.38f) })
             {
                 var space = catalog.Find(id);
                 Assert.That(space.packaged && space.full_packaged, Is.True, id);
@@ -88,7 +89,22 @@ namespace TwinInspector.Tests
                 Assert.That(manifest.datum_z, Is.EqualTo(datum).Within(1e-4f), id);
                 Assert.That(manifest.tiles.TrueForAll(tile => tile.files.ContainsKey("0") && tile.files.ContainsKey("1")), Is.True, id + ": every level");
             }
-            Assert.That(Resources.Load<Settings>("Settings").DemoSpace, Is.EqualTo("HG_EO_FoyerNord"), "our 2026 scan of the demo venue");
+            Assert.That(catalog.Find("HG_EO_Nord_2026").scan, Is.EqualTo("navvis_2026-12-02_11.11.31"), "the stair scan holds the EO level");
+            Assert.That(catalog.Find("HG_EO_Nord_2026").wall_top_m, Is.EqualTo(2.2f).Within(1e-4f), "walls reach 2.3 m at most");
+            Assert.That(Resources.Load<Settings>("Settings").DemoSpace, Is.EqualTo("HG_EO_Nord_2026"), "the demo venue");
+        }
+
+        /// <summary>Foyer EO Nord aligns on its first launch without a headset scan: two floor marks measured on the scan ship
+        /// beside its tiles (<see cref="LandmarkRestore.BuiltinFile"/>), far enough apart for the yaw and labelled for the operator.</summary>
+        [Test] public void DemoVenueShipsItsFloorMarks()
+        {
+            var path = Path.Combine(Application.streamingAssetsPath, "twins", "HG_EO_Nord_2026", LandmarkRestore.BuiltinFile);
+            FileAssert.Exists(path);
+            var marks = JsonConvert.DeserializeObject<LandmarkDocument>(File.ReadAllText(path));
+            Assert.That(marks.ValidFor("HG_EO_Nord_2026"), Is.True);
+            Assert.That(new Vector2(marks.b_twin[0] - marks.a_twin[0], marks.b_twin[1] - marks.a_twin[1]).magnitude, Is.GreaterThanOrEqualTo(4f), "baseline");
+            Assert.That(string.IsNullOrWhiteSpace(marks.a_label) || string.IsNullOrWhiteSpace(marks.b_label), Is.False, "labels");
+            Assert.That(marks.a_twin[2], Is.EqualTo(1.63f).Within(.1f), "on the EO floor");
         }
 
         [Test] public void CabManifestCarriesItsFloorDatum()

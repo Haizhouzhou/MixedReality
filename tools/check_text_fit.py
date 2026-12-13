@@ -123,8 +123,13 @@ def main():
         check(f"{c} meta.0D2Of1D2Ready", t["meta.0D2Of1D2Ready"].replace("{0:D2}", "04").replace("{1:D2}", "04"), 156, 10)
         for key in ("page.space.heading", "button.menuPosition"):
             check(f"{c} {key} heading", t[key], 432, 24, "semibold")
-        # Demo day (InspectorUI.Demo.cs): rater and operator pages. {0} is the scan year.
-        year = lambda key: t[key].replace("{0}", "2022")
+        # Demo day (InspectorUI.Demo.cs): rater and operator pages. {0} is the scan date (ScanDate), sized with the longest
+        # month name of the language.
+        months = t["date.months"].split(",")
+        longest = max(range(12), key=lambda m: len(months[m]))
+        scan_date = (t["date.dayMonthYear0123"].replace("{0:00}", "28").replace("{3:00}", f"{longest + 1:02d}")
+                     .replace("{0}", "28").replace("{1}", months[longest]).replace("{2}", "2026").replace("{3}", str(longest + 1)))
+        year = lambda key: t[key].replace("{0}", scan_date)
         for key in ("demo.start.heading", "demo.findings.heading", "operator.heading", "operator.setup.heading", "operator.idle.heading",
                     "operator.alignment", "operator.floorMarks"):
             check(f"{c} {key} heading", t[key], 432, 24, "semibold")
@@ -142,6 +147,8 @@ def main():
         for key in ("demo.changes.save", "demo.undo", "demo.button.findings", "demo.findings.more", "demo.style.lines", "demo.style.colour",
                     "button.stepCoarse", "button.stepFine", "button.cancel", "button.delete"):
             check(f"{c} {key} (208 px)", t[key], 184, 21, shrink_to=16)
+        # Space lists (SpaceGrid): three spaces a page and a 208 px page button.
+        check(f"{c} button.moreSpaces01 (208 px)", t["button.moreSpaces01"].replace("{0}", "3").replace("{1}", "3"), 184, 21, shrink_to=16)
         check(f"{c} demo.start.button", t["demo.start.button"], 408, 28)
         check(f"{c} demo.start.notAligned", t["demo.start.notAligned"], 432, 12)
         # Bodies: lines of 432 px with slack for word wrap.
@@ -165,7 +172,7 @@ def main():
         for key in ("demo.changes.progress0", "demo.changes.suspect", "demo.changes.preparing"):
             check(f"{c} {key} (two lines)", t[key].replace("{0:0}", "100"), 2 * 432 * .85, 16)
         check(f"{c} operator.landmarks.body (six lines)", t["operator.landmarks.body"], 6 * 432 * .85, 15)
-        for key in ("saved", "none", "pinchA", "pinchB", "tooClose", "recorded", "mismatch", "restored"):
+        for key in ("saved", "builtin", "none", "pinchA", "pinchB", "tooClose", "recorded", "mismatch", "restored"):
             check(f"{c} operator.landmarks.{key}", t["operator.landmarks." + key], 432, 16)
         for key in ("demo.toast.saved0", "demo.toast.undone", "operator.nextRater.done0"):
             check(f"{c} {key} toast", t[key].replace("{0:D2}", "12").replace("{0}", "12"), 432, 21, shrink_to=16)
